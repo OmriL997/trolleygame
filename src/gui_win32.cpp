@@ -11,7 +11,7 @@
 
 namespace {
 trolley::Game game;
-trolley::GameClock clock_(std::chrono::milliseconds(800));
+trolley::GameClock clock_(std::chrono::milliseconds(1000));
 using Steady = std::chrono::steady_clock;
 Steady::time_point lastUpdate;
 constexpr int WIDTH = 760;
@@ -26,6 +26,28 @@ void line(HDC dc, int x1, int y1, int x2, int y2, int width, COLORREF color) {
     HGDIOBJ old = SelectObject(dc, pen);
     MoveToEx(dc,x1,y1,nullptr); LineTo(dc,x2,y2);
     SelectObject(dc,old); DeleteObject(pen);
+}
+void drawObstacle(HDC dc, int x, int y) {
+    // Main rectangle
+    fill(dc, {x,y-30,x+56,y+30}, RGB(135,66,48));
+    // Diagonal lines
+    line(dc,x+8,y-21,x+48,y+21,5,RGB(246,225,193));
+    line(dc,x+48,y-21,x+8,y+21,5,RGB(246,225,193));
+}
+void drawTrolley(HDC dc, int x, int y) {
+    const COLORREF body = RGB(43,62,53);
+    fill(dc, {x,y,x+91,y+40}, body); // Main body
+    fill(dc, {x+18,y-20,x+58,y}, body); // Cabin
+    fill(dc, {x+62,y-12,x+70,y}, body); // Chimney
+    fill(dc, {x+30,y-15,x+49,y-3}, // Window
+         RGB(211,213,177));
+    // Wheels
+    HBRUSH brush = CreateSolidBrush(body);
+    HGDIOBJ old = SelectObject(dc, brush);
+    Ellipse(dc,x+11,y+35,x+31,y+54);
+    Ellipse(dc,x+62,y+35,x+82,y+54);
+    SelectObject(dc, old);
+    DeleteObject(brush);
 }
 void label(HDC dc, int x, int y, const std::wstring& str, int size, COLORREF color, bool bold=false) {
     HFONT f = CreateFontW(-size,0,0,0,bold?FW_BOLD:FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
@@ -44,42 +66,32 @@ void paintScene(HDC dc, int w, int h) {
     label(dc,255,95,L"MISSES " + std::to_wstring(snap.misses) + L" / 3",20,RGB(49,66,53),true);
     label(dc,500,95,L"JUNCTION " + std::to_wstring(snap.ticks_until_junction),20,RGB(49,66,53),true);
     for(int t=0;t<3;++t) {
+        int obstacleXcalculation=90*(5-snap.ticks_until_junction);
         const int y=TRACK_Y[t];
         // Decorative ties + track: intentionally fixed shapes, inspired by LCD segments.
         for(int x=28;x<=720;x+=24) line(dc,x,y-10,x,y+10,3,RGB(134,131,100));
         line(dc,20,y-8,735,y-8,4,RGB(65,78,64));
         line(dc,20,y+8,735,y+8,4,RGB(65,78,64));
-        if(snap.blocked_track==t) {
-            fill(dc,{624,y-30,680,y+30},RGB(135,66,48));
-            line(dc,632,y-21,672,y+21,5,RGB(246,225,193));
-            line(dc,672,y-21,632,y+21,5,RGB(246,225,193));
+        if(snap.blocked_track==t) { // Obstacle location
+            drawObstacle(dc, 624 - obstacleXcalculation, y);
         }
         if(snap.selected_track==t) {
-            fill(dc,{134,y-26,225,y+14},RGB(43,62,53));
-            fill(dc,{152,y-46,192,y-26},RGB(43,62,53));
-            fill(dc,{188,y-38,197,y-26},RGB(43,62,53));
-            fill(dc,{164,y-41,183,y-29},RGB(211,213,177));
-            // wheels
-            HBRUSH b=CreateSolidBrush(RGB(43,62,53)); HGDIOBJ old=SelectObject(dc,b);
-            Ellipse(dc,145,y+9,165,y+28); Ellipse(dc,196,y+9,216,y+28);
-            SelectObject(dc,old); DeleteObject(b);
+            drawTrolley(dc,134,y-26);
         }
     }
     if (snap.phase == trolley::Phase::GameOver) {
         fill(dc,{232,194,539,293},RGB(47,65,54));
         label(dc,269,211,L"GAME OVER",32,RGB(251,231,189),true);
         label(dc,309,258,L"Press R",17,RGB(251,231,189));
-    } else if (snap.ticks_until_junction<=2) {
-        label(dc,310,375,L"WARNING: CHANGE TRACK!",19,RGB(137,56,43),true);
     } else {
         label(dc,310,375,L"Avoid the blocked track",18,RGB(61,76,61));
     }
-    // One real-time tick every 800 ms; no per-frame physics or redraw of sprite positions.
+    // One real-time tick every 1s; no per-frame physics or redraw of sprite positions.
     const int barX=30, barY=406, barW=695;
     fill(dc,{barX,barY,barX+barW,barY+13},RGB(160,165,129));
     int ready=static_cast<int>(barW*clock_.progress());
     fill(dc,{barX,barY,barX+ready,barY+13},RGB(52,88,68));
-    label(dc,31,426,L"Fixed 800 ms tick  |  5 ticks per junction  |  4 seconds",13,RGB(60,75,59));
+    label(dc,31,426,L"Fixed 1s tick  |  5 ticks per junction  |  5 seconds",13,RGB(60,75,59));
 }
 LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam) {
     switch(message) {
