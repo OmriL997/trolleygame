@@ -47,5 +47,35 @@ int main() {
     assert(gameOverTest.snapshot().phase == Phase::Playing);
     assert(gameOverTest.snapshot().misses == 0);
     assert(gameOverTest.snapshot().obstacle_position == 0);
+    Game matrixTest;
+    for (int i = 0; i < kStartingTicks*2; ++i) {
+        matrixTest.tick();
+        auto snap = matrixTest.snapshot();
+        int activeSegments = 0;
+        for (int track = 0; track < kTracks; ++track) {
+            for (int pos = 0; pos < kObstaclePositions; ++pos) {
+                if (snap.obstacles[track][pos]) {
+                    ++activeSegments;
+                }
+            }
+        }
+        assert(activeSegments == 1);
+        assert(snap.obstacles[snap.blocked_track][snap.obstacle_position]);
+    }
+    Game trolleyTest;
+    auto snap = trolleyTest.snapshot();
+    assert(snap.trolley[1]);
+    assert(!snap.trolley[0]);
+    assert(!snap.trolley[2]);
+    trolleyTest.move_left();
+    assert(trolleyTest.snapshot().trolley[0]);
+    assert(!trolleyTest.snapshot().trolley[1]);
+    assert(!trolleyTest.snapshot().trolley[2]);
+    for (int i = 0; i < 2; i++) trolleyTest.move_right();
+    assert(!trolleyTest.snapshot().trolley[0]);
+    assert(!trolleyTest.snapshot().trolley[1]);
+    assert(trolleyTest.snapshot().trolley[2]);
+    trolleyTest.reset();
+    assert(trolleyTest.snapshot().trolley[1]);
     std::cout << "All tests passed.\n";
 }

@@ -62,21 +62,21 @@ void paintScene(HDC dc, int w, int h) {
     fill(dc,{0,0,w,h},RGB(211,213,177));
     fill(dc,{0,0,w,83},RGB(47,65,54));
     label(dc,30,18,L"TROLLEY TROUBLES",30,RGB(247,241,211),true);
-    label(dc,30,56,L"A / D or arrows: tracks    R: restart    Esc: quit",15,RGB(229,223,193));
     label(dc,30,95,L"SCORE " + std::to_wstring(snap.score),20,RGB(49,66,53),true);
     label(dc,255,95,L"MISSES " + std::to_wstring(snap.misses) + L" / 3",20,RGB(49,66,53),true);
     label(dc,500,95,L"JUNCTION " + std::to_wstring(snap.ticks_until_junction),20,RGB(49,66,53),true);
     for(int t=0;t<3;++t) {
-        int obstacleXcalculation=90*snap.obstacle_position;
         const int y=TRACK_Y[t];
         // Decorative ties + track: intentionally fixed shapes, inspired by LCD segments.
         for(int x=28;x<=720;x+=24) line(dc,x,y-10,x,y+10,3,RGB(134,131,100));
         line(dc,20,y-8,735,y-8,4,RGB(65,78,64));
         line(dc,20,y+8,735,y+8,4,RGB(65,78,64));
-        if(snap.blocked_track==t) { // Obstacle location
-            drawObstacle(dc, 624 - obstacleXcalculation, y);
+        for (int pos = 0; pos < trolley::kObstaclePositions; ++pos) {
+            if (snap.obstacles[t][pos]) {
+                drawObstacle(dc,624-90*pos,y);
+            }
         }
-        if(snap.selected_track==t) {
+        if(snap.trolley[t]) {
             drawTrolley(dc,134,y-26);
         }
     }
