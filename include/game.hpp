@@ -18,6 +18,7 @@ using SegmentMap = std::array<bool, static_cast<std::size_t>(Segment::Count)>;
 struct Snapshot {
     int selected_track = 1;
     int blocked_track = 0;
+    int obstacle_position = 0; // logical column, NOT ROW NUMBER
     int ticks_until_junction = kStartingTicks;
     int score = 0;
     int misses = 0;
@@ -38,6 +39,7 @@ public:
 private:
     int selected_ = 1;
     int blocked_ = 0;
+    int obstacle_position_ = 0;
     int remaining_ = kStartingTicks;
     int score_ = 0;
     int misses_ = 0;

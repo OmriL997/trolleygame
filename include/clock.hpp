@@ -6,7 +6,7 @@ namespace trolley {
 // Platform-independent deterministic scheduler. UI passes elapsed real time.
 class GameClock {
 public:
-    explicit GameClock(std::chrono::milliseconds interval = std::chrono::milliseconds(800));
+    explicit GameClock(std::chrono::milliseconds interval = std::chrono::milliseconds(1000));
     void advance(std::chrono::milliseconds elapsed, Game& game);
     void reset();
     double progress() const; // [0,1) progress toward next tick

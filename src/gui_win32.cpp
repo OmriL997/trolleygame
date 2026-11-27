@@ -66,7 +66,7 @@ void paintScene(HDC dc, int w, int h) {
     label(dc,255,95,L"MISSES " + std::to_wstring(snap.misses) + L" / 3",20,RGB(49,66,53),true);
     label(dc,500,95,L"JUNCTION " + std::to_wstring(snap.ticks_until_junction),20,RGB(49,66,53),true);
     for(int t=0;t<3;++t) {
-        int obstacleXcalculation=90*(5-snap.ticks_until_junction);
+        int obstacleXcalculation=90*snap.obstacle_position;
         const int y=TRACK_Y[t];
         // Decorative ties + track: intentionally fixed shapes, inspired by LCD segments.
         for(int x=28;x<=720;x+=24) line(dc,x,y-10,x,y+10,3,RGB(134,131,100));
