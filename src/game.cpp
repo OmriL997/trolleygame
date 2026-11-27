@@ -42,6 +42,7 @@ Snapshot Game::snapshot() const {
     s.segments[static_cast<std::size_t>(Segment::Warning)] = remaining_ <= 2;
     for (int i = 0; i < misses_; ++i)
         s.segments[static_cast<std::size_t>(Segment::Miss1) + i] = true;
+    s.obstacles[blocked_][s.obstacle_position] = true;
     return s;
 }
 } // namespace trolley

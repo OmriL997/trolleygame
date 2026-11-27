@@ -84,8 +84,6 @@ void paintScene(HDC dc, int w, int h) {
         fill(dc,{232,194,539,293},RGB(47,65,54));
         label(dc,269,211,L"GAME OVER",32,RGB(251,231,189),true);
         label(dc,309,258,L"Press R",17,RGB(251,231,189));
-    } else {
-        label(dc,310,375,L"Avoid the blocked track",18,RGB(61,76,61));
     }
     // One real-time tick every 1s; no per-frame physics or redraw of sprite positions.
     const int barX=30, barY=406, barW=695;

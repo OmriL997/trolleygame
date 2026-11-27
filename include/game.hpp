@@ -6,6 +6,8 @@
 namespace trolley {
 constexpr int kTracks = 3;
 constexpr int kStartingTicks = 5;
+constexpr int kObstaclePositions = 5;
+
 
 enum class Phase : uint8_t { Playing, GameOver };
 enum class Segment : uint8_t {
@@ -15,10 +17,16 @@ enum class Segment : uint8_t {
 };
 using SegmentMap = std::array<bool, static_cast<std::size_t>(Segment::Count)>;
 
+using ObstacleMap = std::array<
+    std::array<bool, kObstaclePositions>,
+    kTracks
+>;
+
 struct Snapshot {
     int selected_track = 1;
     int blocked_track = 0;
     int obstacle_position = 0; // logical column, NOT ROW NUMBER
+    ObstacleMap obstacles{};
     int ticks_until_junction = kStartingTicks;
     int score = 0;
     int score_per_junction = 10;
