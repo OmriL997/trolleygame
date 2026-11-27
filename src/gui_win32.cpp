@@ -1,0 +1,138 @@
+#define UNICODE
+#define _UNICODE
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <algorithm>
+#include <chrono>
+#include <string>
+#include "game.hpp"
+#include "clock.hpp"
+
+namespace {
+trolley::Game game;
+trolley::GameClock clock_(std::chrono::milliseconds(800));
+using Steady = std::chrono::steady_clock;
+Steady::time_point lastUpdate;
+constexpr int WIDTH = 760;
+constexpr int HEIGHT = 450;
+constexpr int TRACK_Y[3] = {155, 245, 335};
+
+void fill(HDC dc, RECT r, COLORREF color) {
+    HBRUSH b = CreateSolidBrush(color); FillRect(dc, &r, b); DeleteObject(b);
+}
+void line(HDC dc, int x1, int y1, int x2, int y2, int width, COLORREF color) {
+    HPEN pen = CreatePen(PS_SOLID, width, color);
+    HGDIOBJ old = SelectObject(dc, pen);
+    MoveToEx(dc,x1,y1,nullptr); LineTo(dc,x2,y2);
+    SelectObject(dc,old); DeleteObject(pen);
+}
+void label(HDC dc, int x, int y, const std::wstring& str, int size, COLORREF color, bool bold=false) {
+    HFONT f = CreateFontW(-size,0,0,0,bold?FW_BOLD:FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+    HGDIOBJ old=SelectObject(dc,f); SetBkMode(dc,TRANSPARENT); SetTextColor(dc,color);
+    TextOutW(dc,x,y,str.c_str(),static_cast<int>(str.size()));
+    SelectObject(dc,old); DeleteObject(f);
+}
+void paintScene(HDC dc, int w, int h) {
+    const auto snap=game.snapshot();
+    fill(dc,{0,0,w,h},RGB(211,213,177));
+    fill(dc,{0,0,w,83},RGB(47,65,54));
+    label(dc,30,18,L"TROLLEY TROUBLES",30,RGB(247,241,211),true);
+    label(dc,30,56,L"A / D or arrows: tracks    R: restart    Esc: quit",15,RGB(229,223,193));
+    label(dc,30,95,L"SCORE " + std::to_wstring(snap.score),20,RGB(49,66,53),true);
+    label(dc,255,95,L"MISSES " + std::to_wstring(snap.misses) + L" / 3",20,RGB(49,66,53),true);
+    label(dc,500,95,L"JUNCTION " + std::to_wstring(snap.ticks_until_junction),20,RGB(49,66,53),true);
+    for(int t=0;t<3;++t) {
+        const int y=TRACK_Y[t];
+        // Decorative ties + track: intentionally fixed shapes, inspired by LCD segments.
+        for(int x=28;x<=720;x+=24) line(dc,x,y-10,x,y+10,3,RGB(134,131,100));
+        line(dc,20,y-8,735,y-8,4,RGB(65,78,64));
+        line(dc,20,y+8,735,y+8,4,RGB(65,78,64));
+        if(snap.blocked_track==t) {
+            fill(dc,{624,y-30,680,y+30},RGB(135,66,48));
+            line(dc,632,y-21,672,y+21,5,RGB(246,225,193));
+            line(dc,672,y-21,632,y+21,5,RGB(246,225,193));
+        }
+        if(snap.selected_track==t) {
+            fill(dc,{134,y-26,225,y+14},RGB(43,62,53));
+            fill(dc,{152,y-46,192,y-26},RGB(43,62,53));
+            fill(dc,{188,y-38,197,y-26},RGB(43,62,53));
+            fill(dc,{164,y-41,183,y-29},RGB(211,213,177));
+            // wheels
+            HBRUSH b=CreateSolidBrush(RGB(43,62,53)); HGDIOBJ old=SelectObject(dc,b);
+            Ellipse(dc,145,y+9,165,y+28); Ellipse(dc,196,y+9,216,y+28);
+            SelectObject(dc,old); DeleteObject(b);
+        }
+    }
+    if (snap.phase == trolley::Phase::GameOver) {
+        fill(dc,{232,194,539,293},RGB(47,65,54));
+        label(dc,269,211,L"GAME OVER",32,RGB(251,231,189),true);
+        label(dc,309,258,L"Press R",17,RGB(251,231,189));
+    } else if (snap.ticks_until_junction<=2) {
+        label(dc,310,375,L"WARNING: CHANGE TRACK!",19,RGB(137,56,43),true);
+    } else {
+        label(dc,310,375,L"Avoid the blocked track",18,RGB(61,76,61));
+    }
+    // One real-time tick every 800 ms; no per-frame physics or redraw of sprite positions.
+    const int barX=30, barY=406, barW=695;
+    fill(dc,{barX,barY,barX+barW,barY+13},RGB(160,165,129));
+    int ready=static_cast<int>(barW*clock_.progress());
+    fill(dc,{barX,barY,barX+ready,barY+13},RGB(52,88,68));
+    label(dc,31,426,L"Fixed 800 ms tick  |  5 ticks per junction  |  4 seconds",13,RGB(60,75,59));
+}
+LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam) {
+    switch(message) {
+    case WM_CREATE:
+        lastUpdate=Steady::now();
+        SetTimer(window,1,16,nullptr);
+        return 0;
+    case WM_TIMER: {
+        auto now=Steady::now();
+        auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(now-lastUpdate);
+        lastUpdate=now;
+        // Clamp long inactive periods so a debugger break or system sleep does not instantly end the game.
+        elapsed=std::min(elapsed,std::chrono::milliseconds(250));
+        clock_.advance(elapsed,game);
+        InvalidateRect(window,nullptr,FALSE);
+        return 0;
+    }
+    case WM_KEYDOWN:
+        if(wparam=='A'||wparam==VK_UP||wparam==VK_LEFT)game.move_left();
+        else if(wparam=='D'||wparam==VK_DOWN||wparam==VK_RIGHT)game.move_right();
+        else if(wparam=='R') { game.reset(); clock_.reset(); lastUpdate=Steady::now(); }
+        else if(wparam==VK_ESCAPE) DestroyWindow(window);
+        InvalidateRect(window,nullptr,FALSE);
+        return 0;
+    case WM_PAINT: {
+        PAINTSTRUCT ps; HDC dc=BeginPaint(window,&ps);
+        RECT rc;GetClientRect(window,&rc);
+        int w=rc.right, h=rc.bottom;
+        HDC mem=CreateCompatibleDC(dc);
+        HBITMAP bmp=CreateCompatibleBitmap(dc,w,h);
+        HGDIOBJ old=SelectObject(mem,bmp);
+        paintScene(mem,w,h);
+        BitBlt(dc,0,0,w,h,mem,0,0,SRCCOPY);
+        SelectObject(mem,old);DeleteObject(bmp);DeleteDC(mem);
+        EndPaint(window,&ps);
+        return 0;
+    }
+    case WM_DESTROY: KillTimer(window,1);PostQuitMessage(0);return 0;
+    }
+    return DefWindowProcW(window,message,wparam,lparam);
+}
+} // namespace
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
+    WNDCLASSW wc{};wc.lpfnWndProc=WindowProc;wc.hInstance=instance;
+    wc.lpszClassName=L"TrolleyTroublesWindow";
+    wc.hCursor=LoadCursor(nullptr,IDC_ARROW);
+    if(!RegisterClassW(&wc))return 1;
+    RECT r{0,0,WIDTH,HEIGHT};AdjustWindowRect(&r,WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,FALSE);
+    HWND wnd=CreateWindowW(wc.lpszClassName,L"Trolley Troubles - LCD prototype",
+        WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,CW_USEDEFAULT,CW_USEDEFAULT,
+        r.right-r.left,r.bottom-r.top,nullptr,nullptr,instance,nullptr);
+    if(!wnd)return 1;
+    ShowWindow(wnd,show);UpdateWindow(wnd);
+    MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
+    return static_cast<int>(msg.wParam);
+}
