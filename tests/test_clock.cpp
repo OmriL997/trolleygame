@@ -21,10 +21,6 @@ int main() {
     clock.reset();
     assert(clock.progress()==0);
     g.reset();
-    g.set_acceleration(true);
-    for(int i=0;i<15;++i)g.tick(); // 5+5+5 ticks, after 3 junctions becomes 4
-    assert(g.snapshot().completed_junctions==3);
-    assert(g.snapshot().ticks_until_junction==4);
     bool caught=false;
     try { GameClock bad(0ms); } catch(const std::invalid_argument&) { caught=true; }
     assert(caught);

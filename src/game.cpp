@@ -33,7 +33,7 @@ void Game::tick() {
 }
 Snapshot Game::snapshot() const {
     Snapshot s;
-    s.selected_track = selected_; s.blocked_track = blocked_; s.obstacle_position = kStartingTicks - remaining_;
+    s.selected_track = selected_; s.blocked_track = blocked_; s.obstacle_position = std::min(kStartingTicks - remaining_, kStartingTicks - 1);
     s.ticks_until_junction = remaining_; s.score = score_;
     s.misses = misses_; s.completed_junctions = junctions_; s.phase = phase_;
     s.segments[static_cast<std::size_t>(Segment::TrolleyTop) + selected_] = true;
