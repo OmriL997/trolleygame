@@ -1,5 +1,6 @@
 #include "game.hpp"
 #include "clock.hpp"
+#include "speed.hpp"
 #include <cassert>
 #include <chrono>
 #include <iostream>
@@ -27,5 +28,22 @@ int main() {
     bool caught=false;
     try { GameClock bad(0ms); } catch(const std::invalid_argument&) { caught=true; }
     assert(caught);
+    GameClock speedTest(std::chrono::milliseconds(1000));
+    speedTest.set_interval(std::chrono::milliseconds(950));
+    assert(speedTest.interval() == std::chrono::milliseconds(950));
+    Game speedGame;
+    speedTest.advance(std::chrono::milliseconds(949), speedGame);
+    assert(speedGame.snapshot().obstacle_position == 0);
+    speedTest.advance(std::chrono::milliseconds(1), speedGame);
+    assert(speedGame.snapshot().obstacle_position == 1);
+    speedTest.advance(std::chrono::milliseconds(950), speedGame);
+    assert(speedGame.snapshot().obstacle_position == 2);
+    assert(calculate_tick_ms(0, 10) == 1000);
+    assert(calculate_tick_ms(90, 10) == 1000);
+    assert(calculate_tick_ms(100, 10) == 950);
+    assert(calculate_tick_ms(200, 10) == 900);
+    assert(calculate_tick_ms(300, 10) == 850);
+    assert(calculate_tick_ms(1600, 10) == 200);
+    assert(calculate_tick_ms(2000, 10) == 200);
     std::cout << "Clock tests passed.\n";
 }

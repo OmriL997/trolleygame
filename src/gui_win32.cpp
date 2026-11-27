@@ -8,6 +8,7 @@
 #include <string>
 #include "game.hpp"
 #include "clock.hpp"
+#include "speed.hpp"
 
 namespace {
 trolley::Game game;
@@ -91,7 +92,10 @@ void paintScene(HDC dc, int w, int h) {
     fill(dc,{barX,barY,barX+barW,barY+13},RGB(160,165,129));
     int ready=static_cast<int>(barW*clock_.progress());
     fill(dc,{barX,barY,barX+ready,barY+13},RGB(52,88,68));
-    label(dc,31,426,L"Fixed 1s tick  |  5 ticks per junction  |  5 seconds",13,RGB(60,75,59));
+    label(dc, 31, 426,
+    L"Tick: " + std::to_wstring(clock_.interval().count()) + L" ms"
+    + L" | Ticks per junction: " + std::to_wstring(trolley::kStartingTicks)
+    + L" | Junction: " + std::to_wstring(clock_.interval().count() * trolley::kStartingTicks / 1000.0) + L" s",13, RGB(60,75,59));
 }
 LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam) {
     switch(message) {
@@ -105,14 +109,20 @@ LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam
         lastUpdate=now;
         // Clamp long inactive periods so a debugger break or system sleep does not instantly end the game.
         elapsed=std::min(elapsed,std::chrono::milliseconds(250));
+        int previousJunctions = game.snapshot().completed_junctions;
         clock_.advance(elapsed,game);
         InvalidateRect(window,nullptr,FALSE);
+        int currentJunctions = game.snapshot().completed_junctions;
+        if (currentJunctions > previousJunctions) {
+            int newIntervalMs = trolley::calculate_tick_ms(game.snapshot().score,game.snapshot().score_per_junction);
+            clock_.set_interval(std::chrono::milliseconds(newIntervalMs));
+        }
         return 0;
     }
     case WM_KEYDOWN:
         if(wparam=='A'||wparam==VK_UP||wparam==VK_LEFT)game.move_left();
         else if(wparam=='D'||wparam==VK_DOWN||wparam==VK_RIGHT)game.move_right();
-        else if(wparam=='R') { game.reset(); clock_.reset(); lastUpdate=Steady::now(); }
+        else if(wparam=='R') { game.reset(); clock_.reset(); lastUpdate=Steady::now(); clock_.set_interval(std::chrono::milliseconds(1000)); }
         else if(wparam==VK_ESCAPE) DestroyWindow(window);
         InvalidateRect(window,nullptr,FALSE);
         return 0;

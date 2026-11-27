@@ -19,10 +19,10 @@ void Game::next_junction() {
     // Deterministic first prototype: rotating blocked tracks, no RNG dependency.
     blocked_ = (junctions_ * 2) % kTracks;
     // V2 default: fixed junction duration. Optional future accelerated mode.
-    remaining_ = acceleration_ ? std::max(2, kStartingTicks - junctions_ / 3) : kStartingTicks;
+    remaining_ = kStartingTicks;
 }
 void Game::tick() {
-    const int success_score = 15;
+    const int success_score = 10;
     if (phase_ != Phase::Playing) return;
     if (--remaining_ > 0) return;
     if (selected_ == blocked_) {

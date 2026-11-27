@@ -21,6 +21,7 @@ struct Snapshot {
     int obstacle_position = 0; // logical column, NOT ROW NUMBER
     int ticks_until_junction = kStartingTicks;
     int score = 0;
+    int score_per_junction = 10;
     int misses = 0;
     int completed_junctions = 0;
     Phase phase = Phase::Playing;
