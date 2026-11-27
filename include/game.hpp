@@ -39,7 +39,6 @@ public:
 private:
     int selected_ = 1;
     int blocked_ = 0;
-    int obstacle_position_ = 0;
     int remaining_ = kStartingTicks;
     int score_ = 0;
     int misses_ = 0;

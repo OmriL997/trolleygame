@@ -22,12 +22,13 @@ void Game::next_junction() {
     remaining_ = acceleration_ ? std::max(2, kStartingTicks - junctions_ / 3) : kStartingTicks;
 }
 void Game::tick() {
+    const int success_score = 15;
     if (phase_ != Phase::Playing) return;
     if (--remaining_ > 0) return;
     if (selected_ == blocked_) {
         ++misses_;
         if (misses_ >= 3) { phase_ = Phase::GameOver; remaining_ = 0; return; }
-    } else { score_ += 10; }
+    } else { score_ += success_score; }
     next_junction();
 }
 Snapshot Game::snapshot() const {

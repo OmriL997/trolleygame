@@ -20,5 +20,14 @@ int main() {
     assert(g.snapshot().segments[static_cast<std::size_t>(Segment::Miss1)]);
     g.reset();
     assert(g.snapshot().score == 0 && g.snapshot().misses == 0);
+    Game movementTest;
+    assert(movementTest.snapshot().obstacle_position == 0);
+    for (int i = 1; i < kStartingTicks; ++i) {
+        movementTest.tick();
+        assert(movementTest.snapshot().obstacle_position == i);
+    }
+    movementTest.tick();
+    assert(movementTest.snapshot().obstacle_position == 0);
+    assert(movementTest.snapshot().completed_junctions == 1);
     std::cout << "All tests passed.\n";
 }
