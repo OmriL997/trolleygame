@@ -30,6 +30,7 @@ namespace trolley {
         void advance(std::chrono::milliseconds elapsed);
         void start_game_over();
         bool game_over_visible() const;
+        void reset();
     private:
         DisplayState state_ = DisplayState::Playing;
         std::chrono::milliseconds elapsed_{0};

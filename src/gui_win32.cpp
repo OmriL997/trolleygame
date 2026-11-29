@@ -9,10 +9,12 @@
 #include "game.hpp"
 #include "clock.hpp"
 #include "speed.hpp"
+#include "display.hpp"
 
 namespace {
 trolley::Game game;
 trolley::GameClock clock_(std::chrono::milliseconds(1000));
+trolley::DisplayController display;
 using Steady = std::chrono::steady_clock;
 Steady::time_point lastUpdate;
 constexpr int WIDTH = 760;
@@ -65,7 +67,7 @@ void paintScene(HDC dc, int w, int h) {
     label(dc,30,95,L"SCORE " + std::to_wstring(snap.score),20,RGB(49,66,53),true);
     label(dc,255,95,L"MISSES " + std::to_wstring(snap.misses) + L" / 3",20,RGB(49,66,53),true);
     label(dc,500,95,L"JUNCTION " + std::to_wstring(snap.ticks_until_junction),20,RGB(49,66,53),true);
-    for(int t=0;t<3;++t) {
+    for(int t=0;t<trolley::kTracks;++t) {
         const int y=TRACK_Y[t];
         // Decorative ties + track: intentionally fixed shapes, inspired by LCD segments.
         for(int x=28;x<=720;x+=24) line(dc,x,y-10,x,y+10,3,RGB(134,131,100));
@@ -107,10 +109,31 @@ LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam
         lastUpdate=now;
         // Clamp long inactive periods so a debugger break or system sleep does not instantly end the game.
         elapsed=std::min(elapsed,std::chrono::milliseconds(250));
+        if (display.state() == trolley::DisplayState::Collision ||
+            display.state() == trolley::DisplayState::GameOverBlink) {
+            auto previousDisplayState = display.state();
+            display.advance(elapsed);
+            if (previousDisplayState == trolley::DisplayState::Collision &&
+                display.state() == trolley::DisplayState::Playing) {
+                clock_.reset();
+            }
+            if (previousDisplayState == trolley::DisplayState::Collision &&
+                display.state() == trolley::DisplayState::Playing &&
+                game.snapshot().phase == trolley::Phase::GameOver) {
+                display.start_game_over();
+            }
+            InvalidateRect(window, nullptr, FALSE);
+            return 0;
+        }
         int previousJunctions = game.snapshot().completed_junctions;
+        int previousMisses = game.snapshot().misses;
         clock_.advance(elapsed,game);
         InvalidateRect(window,nullptr,FALSE);
         int currentJunctions = game.snapshot().completed_junctions;
+        int currentMisses = game.snapshot().misses;
+        if (currentMisses > previousMisses) {
+            display.start_collision();
+        }
         if (currentJunctions > previousJunctions) {
             int newIntervalMs = trolley::calculate_tick_ms(game.snapshot().score,game.snapshot().score_per_junction);
             clock_.set_interval(std::chrono::milliseconds(newIntervalMs));
@@ -120,7 +143,7 @@ LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam
     case WM_KEYDOWN:
         if(wparam=='A'||wparam==VK_UP||wparam==VK_LEFT)game.move_left();
         else if(wparam=='D'||wparam==VK_DOWN||wparam==VK_RIGHT)game.move_right();
-        else if(wparam=='R') { game.reset(); clock_.reset(); lastUpdate=Steady::now(); clock_.set_interval(std::chrono::milliseconds(1000)); }
+        else if(wparam=='R') { game.reset(); clock_.reset(); lastUpdate=Steady::now(); clock_.set_interval(std::chrono::milliseconds(1000)); display.reset(); }
         else if(wparam==VK_ESCAPE) DestroyWindow(window);
         InvalidateRect(window,nullptr,FALSE);
         return 0;

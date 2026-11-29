@@ -22,6 +22,8 @@ int main() {
     assert(display.state() == DisplayState::Collision);
     display.start_collision();
     assert(display.state() == DisplayState::Collision);
+    display.advance(399ms);
+    assert(display.state() == DisplayState::Collision);
     display.advance(1ms);
     assert(display.state() == DisplayState::Playing);
 

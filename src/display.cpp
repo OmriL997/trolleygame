@@ -18,9 +18,25 @@ void DisplayController::advance(std::chrono::milliseconds elapsed) {
             elapsed_ = std::chrono::milliseconds(0);
         }
     }
+    else if (state_ == DisplayState::GameOverBlink) {
+        elapsed_ += elapsed;
+        while (elapsed_ >= std::chrono::milliseconds(kBlinkHalfPeriodMs)) {
+            elapsed_ -= std::chrono::milliseconds(kBlinkHalfPeriodMs);
+            blink_steps_++;
+            if (blink_steps_ >= kGameOverBlinks * 2) {
+                state_ = DisplayState::GameOverIdle;
+                break;
+            }
+        }
+    }
 }
 void DisplayController::start_game_over() {
     state_ = DisplayState::GameOverBlink;
+    elapsed_ = std::chrono::milliseconds(0);
+    blink_steps_ = 0;
+}
+void DisplayController::reset() {
+    state_ = DisplayState::Playing;
     elapsed_ = std::chrono::milliseconds(0);
     blink_steps_ = 0;
 }

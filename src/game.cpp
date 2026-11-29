@@ -21,7 +21,7 @@ void Game::next_junction() {
     remaining_ = kStartingTicks;
 }
 void Game::tick() {
-    const int success_score = 10;
+    const int success_score = kSuccessScore;
     if (phase_ != Phase::Playing) return;
     if (--remaining_ > 0) return;
     if (selected_ == blocked_) {
