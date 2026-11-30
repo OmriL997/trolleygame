@@ -35,6 +35,15 @@ void DisplayController::start_game_over() {
     elapsed_ = std::chrono::milliseconds(0);
     blink_steps_ = 0;
 }
+bool DisplayController::game_over_visible() const {
+    if (state_ == DisplayState::GameOverBlink) {
+        return blink_steps_ % 2 == 0;
+    }
+    else if (state_ == DisplayState::GameOverIdle) {
+        return true;
+    }
+    return false;
+}
 void DisplayController::reset() {
     state_ = DisplayState::Playing;
     elapsed_ = std::chrono::milliseconds(0);

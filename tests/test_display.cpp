@@ -26,6 +26,23 @@ int main() {
     assert(display.state() == DisplayState::Collision);
     display.advance(1ms);
     assert(display.state() == DisplayState::Playing);
+    display.start_game_over();
+    assert(display.state() == DisplayState::GameOverBlink);
+    assert(display.game_over_visible() == true);
+    display.advance(249ms);
+    assert(display.state() == DisplayState::GameOverBlink);
+    assert(display.game_over_visible() == true);
+    display.advance(1ms);
+    assert(display.state() == DisplayState::GameOverBlink);
+    assert(display.game_over_visible() == false);
+    display.advance(250ms);
+    assert(display.state() == DisplayState::GameOverBlink);
+    assert(display.game_over_visible() == true);
+    display.advance(1000ms);
+    assert(display.state() == DisplayState::GameOverIdle);
+    assert(display.game_over_visible() == true);
+    display.reset();
+    assert(display.state() == DisplayState::Playing);
 
     std::cout << "Display tests passed.\n";
 }
