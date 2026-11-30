@@ -66,10 +66,6 @@ void drawSprite(HDC dc,Gdiplus::Bitmap* sprite,int x, int y,int width, int heigh
     graphics.SetInterpolationMode(
         Gdiplus::InterpolationModeHighQualityBicubic
     );
-    graphics.DrawImage(
-        sprite,
-        Gdiplus::Rect(x, y, width, height)
-    );
     Gdiplus::Status status = graphics.DrawImage(sprite,Gdiplus::Rect(x, y, width, height));
     if (status != Gdiplus::Ok) {
         OutputDebugStringW(L"Sprite drawing failed!\n");
