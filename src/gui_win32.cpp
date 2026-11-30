@@ -21,6 +21,8 @@ trolley::DisplayController display;
 std::unique_ptr<Gdiplus::Bitmap> trolleySprite;
 std::unique_ptr<Gdiplus::Bitmap> cowSprite;
 std::unique_ptr<Gdiplus::Bitmap> lifeSprite;
+std::unique_ptr<Gdiplus::Bitmap> collisionSprite;
+std::unique_ptr<Gdiplus::Bitmap> gameOverSprite;
 using Steady = std::chrono::steady_clock;
 Steady::time_point lastUpdate;
 constexpr int WIDTH = 760;
@@ -109,17 +111,24 @@ void paintScene(HDC dc, int w, int h) {
                 drawSprite(dc,cowSprite.get(),624-90*pos,y-cowHeight+cowYOffset,cowWidth,cowHeight);
             }
         }
-        if(display.state() == trolley::DisplayState::Playing && snap.trolley[t]) {
-            drawSprite(dc, trolleySprite.get(),134,y-60,110,85);
+        if(snap.trolley[t]) {
+            const auto state = display.state();
+            if (state == trolley::DisplayState::Playing) {
+                drawSprite(dc, trolleySprite.get(), 134, y - 60, 110, 85);
+            }
+            else if (state == trolley::DisplayState::Collision) {
+                constexpr int kCollisionWidth = 105;
+                int collisionHeight = static_cast<int>(kCollisionWidth * collisionSprite->GetHeight()/static_cast<double>(collisionSprite->GetWidth()));
+                int collisionY = y + 25 - collisionHeight;
+                drawSprite(dc, collisionSprite.get(), 134, collisionY, kCollisionWidth, collisionHeight);
+            }
+            else if (display.game_over_visible()) {
+                constexpr int kGameOverWidth = 110;
+                int gameoverHeight = static_cast<int>(kGameOverWidth * gameOverSprite->GetHeight()/static_cast<double>(gameOverSprite->GetWidth()));
+                int gameoverY = y + 25 - gameoverHeight;
+                drawSprite(dc, gameOverSprite.get(), 134, gameoverY, kGameOverWidth, gameoverHeight);
+            }
         }
-    }
-    if (display.state() == trolley::DisplayState::Collision) {
-        label(dc, 260, 215, L"COLLISION!", 30, RGB(135, 66, 48), true);
-    }
-    if (display.game_over_visible()) {
-        fill(dc,{232,194,539,293},RGB(47,65,54));
-        label(dc,269,211,L"GAME OVER",32,RGB(251,231,189),true);
-        label(dc,309,258,L"Press R",17,RGB(251,231,189));
     }
     // One real-time tick every 1s; no per-frame physics or redraw of sprite positions.
     const int barX=30, barY=406, barW=695;
@@ -209,11 +218,22 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     trolleySprite = std::make_unique<Gdiplus::Bitmap>(L"assets/trolley_moving.png");
     cowSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/cow_obstacle.png");
     lifeSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/lifeicon.png");
+    collisionSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/collision_TEMP.png");
+    gameOverSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/gameover_TEMP.png");
     if (trolleySprite->GetLastStatus() != Gdiplus::Ok) {
         MessageBoxW(nullptr, L"Failed to load trolley sprite.", L"Error", MB_OK | MB_ICONERROR);
     }
     if (cowSprite->GetLastStatus() != Gdiplus::Ok) {
         MessageBoxW(nullptr, L"Failed to load cow sprite.", L"Error", MB_OK | MB_ICONERROR);
+    }
+    if (lifeSprite->GetLastStatus() != Gdiplus::Ok) {
+        MessageBoxW(nullptr, L"Failed to load life icon sprite.", L"Error", MB_OK | MB_ICONERROR);
+    }
+    if (collisionSprite->GetLastStatus() != Gdiplus::Ok) {
+    MessageBoxW(nullptr, L"Failed to load collision sprite.",L"Error", MB_OK | MB_ICONERROR);
+    }
+    if (gameOverSprite->GetLastStatus() != Gdiplus::Ok) {
+        MessageBoxW(nullptr, L"Failed to load Game Over sprite.",L"Error", MB_OK | MB_ICONERROR);
     }
     WNDCLASSW wc{};wc.lpfnWndProc=WindowProc;wc.hInstance=instance;
     wc.lpszClassName=L"TrolleyTroublesWindow";
