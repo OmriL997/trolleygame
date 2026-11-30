@@ -3,9 +3,12 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <objidl.h>
+#include <gdiplus.h>
 #include <algorithm>
 #include <chrono>
 #include <string>
+#include <memory>
 #include "game.hpp"
 #include "clock.hpp"
 #include "speed.hpp"
@@ -15,6 +18,9 @@ namespace {
 trolley::Game game;
 trolley::GameClock clock_(std::chrono::milliseconds(1000));
 trolley::DisplayController display;
+std::unique_ptr<Gdiplus::Bitmap> trolleySprite;
+std::unique_ptr<Gdiplus::Bitmap> cowSprite;
+std::unique_ptr<Gdiplus::Bitmap> lifeSprite;
 using Steady = std::chrono::steady_clock;
 Steady::time_point lastUpdate;
 constexpr int WIDTH = 760;
@@ -37,7 +43,7 @@ void drawObstacle(HDC dc, int x, int y) {
     line(dc,x+8,y-21,x+48,y+21,5,RGB(246,225,193));
     line(dc,x+48,y-21,x+8,y+21,5,RGB(246,225,193));
 }
-void drawTrolley(HDC dc, int x, int y) {
+void drawTrolley(HDC dc, Gdiplus::Bitmap* sprite, int x, int y, int width, int height) {
     const COLORREF body = RGB(43,62,53);
     fill(dc, {x,y,x+91,y+40}, body); // Main body
     fill(dc, {x+18,y-20,x+58,y}, body); // Cabin
@@ -52,6 +58,23 @@ void drawTrolley(HDC dc, int x, int y) {
     SelectObject(dc, old);
     DeleteObject(brush);
 }
+void drawSprite(HDC dc,Gdiplus::Bitmap* sprite,int x, int y,int width, int height) {
+    if (!sprite) {
+        return;
+    }
+    Gdiplus::Graphics graphics(dc);
+    graphics.SetInterpolationMode(
+        Gdiplus::InterpolationModeHighQualityBicubic
+    );
+    graphics.DrawImage(
+        sprite,
+        Gdiplus::Rect(x, y, width, height)
+    );
+    Gdiplus::Status status = graphics.DrawImage(sprite,Gdiplus::Rect(x, y, width, height));
+    if (status != Gdiplus::Ok) {
+        OutputDebugStringW(L"Sprite drawing failed!\n");
+    }
+}
 void label(HDC dc, int x, int y, const std::wstring& str, int size, COLORREF color, bool bold=false) {
     HFONT f = CreateFontW(-size,0,0,0,bold?FW_BOLD:FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
@@ -64,9 +87,18 @@ void paintScene(HDC dc, int w, int h) {
     fill(dc,{0,0,w,h},RGB(211,213,177));
     fill(dc,{0,0,w,83},RGB(47,65,54));
     label(dc,30,18,L"TROLLEY TROUBLES",30,RGB(247,241,211),true);
-    label(dc,30,95,L"SCORE " + std::to_wstring(snap.score),20,RGB(49,66,53),true);
-    label(dc,255,95,L"MISSES " + std::to_wstring(snap.misses) + L" / 3",20,RGB(49,66,53),true);
-    label(dc,500,95,L"JUNCTION " + std::to_wstring(snap.ticks_until_junction),20,RGB(49,66,53),true);
+    label(dc,30,90,L"SCORE " + std::to_wstring(snap.score),20,RGB(49,66,53),true);
+    // label(dc, 255, 90, L"LIVES", 20, RGB(49,66,53), true);
+    constexpr int kMaxLives = 3;
+    int remainingLives = std::clamp(kMaxLives - snap.misses, 0, kMaxLives);
+    constexpr int kLifeStartX = 170;
+    constexpr int kLifeY = 90;
+    constexpr int kLifeWidth = 36;
+    int kLifeHeight = static_cast<int>(kLifeWidth * lifeSprite->GetHeight()/static_cast<double>(lifeSprite->GetWidth()));;
+    constexpr int kLifeSpacing = 40;
+    for (int i = 0; i < remainingLives; ++i) {
+        drawSprite(dc,lifeSprite.get(),kLifeStartX+i*kLifeSpacing,kLifeY,kLifeWidth,kLifeHeight);
+    }
     for(int t=0;t<trolley::kTracks;++t) {
         const int y=TRACK_Y[t];
         // Decorative ties + track: intentionally fixed shapes, inspired by LCD segments.
@@ -74,15 +106,21 @@ void paintScene(HDC dc, int w, int h) {
         line(dc,20,y-8,735,y-8,4,RGB(65,78,64));
         line(dc,20,y+8,735,y+8,4,RGB(65,78,64));
         for (int pos = 0; pos < trolley::kObstaclePositions; ++pos) {
+            constexpr int cowWidth = 75;
+            constexpr int cowYOffset = 5;
+            int cowHeight = static_cast<int>(cowWidth * cowSprite->GetHeight()/static_cast<double>(cowSprite->GetWidth()));
             if (snap.obstacles[t][pos]) {
-                drawObstacle(dc,624-90*pos,y);
+                drawSprite(dc,cowSprite.get(),624-90*pos,y-cowHeight+cowYOffset,cowWidth,cowHeight);
             }
         }
-        if(snap.trolley[t]) {
-            drawTrolley(dc,134,y-26);
+        if(display.state() == trolley::DisplayState::Playing && snap.trolley[t]) {
+            drawSprite(dc, trolleySprite.get(),134,y-60,110,85);
         }
     }
-    if (snap.phase == trolley::Phase::GameOver) {
+    if (display.state() == trolley::DisplayState::Collision) {
+        label(dc, 260, 215, L"COLLISION!", 30, RGB(135, 66, 48), true);
+    }
+    if (display.game_over_visible()) {
         fill(dc,{232,194,539,293},RGB(47,65,54));
         label(dc,269,211,L"GAME OVER",32,RGB(251,231,189),true);
         label(dc,309,258,L"Press R",17,RGB(251,231,189));
@@ -96,6 +134,7 @@ void paintScene(HDC dc, int w, int h) {
     L"Tick: " + std::to_wstring(clock_.interval().count()) + L" ms"
     + L" | Ticks per junction: " + std::to_wstring(trolley::kStartingTicks)
     + L" | Junction: " + std::to_wstring(clock_.interval().count() * trolley::kStartingTicks / 1000.0) + L" s",13, RGB(60,75,59));
+    // drawSprite(dc, trolleySprite.get(), 300, 120, 250, 200); -DEBUGGING, DO NOT UNCOMMENT UNLESS NEEDED
 }
 LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam) {
     switch(message) {
@@ -166,6 +205,20 @@ LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam
 }
 } // namespace
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
+    Gdiplus::GdiplusStartupInput startupInput;
+    ULONG_PTR gdiplusToken = 0;
+    if (Gdiplus::GdiplusStartup(&gdiplusToken, &startupInput, nullptr) != Gdiplus::Ok) {
+        return 1;
+    }
+    trolleySprite = std::make_unique<Gdiplus::Bitmap>(L"assets/trolley_moving.png");
+    cowSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/cow_obstacle.png");
+    lifeSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/lifeicon.png");
+    if (trolleySprite->GetLastStatus() != Gdiplus::Ok) {
+        MessageBoxW(nullptr, L"Failed to load trolley sprite.", L"Error", MB_OK | MB_ICONERROR);
+    }
+    if (cowSprite->GetLastStatus() != Gdiplus::Ok) {
+        MessageBoxW(nullptr, L"Failed to load cow sprite.", L"Error", MB_OK | MB_ICONERROR);
+    }
     WNDCLASSW wc{};wc.lpfnWndProc=WindowProc;wc.hInstance=instance;
     wc.lpszClassName=L"TrolleyTroublesWindow";
     wc.hCursor=LoadCursor(nullptr,IDC_ARROW);
@@ -177,5 +230,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     if(!wnd)return 1;
     ShowWindow(wnd,show);UpdateWindow(wnd);
     MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
-    return static_cast<int>(msg.wParam);
+    int exitCode = static_cast<int>(msg.wParam);
+    Gdiplus::GdiplusShutdown(gdiplusToken);
+    return exitCode;
 }

@@ -8,7 +8,12 @@ add_executable(trolley_sim src/main.cpp)
 target_link_libraries(trolley_sim PRIVATE trolley_core)
 if(WIN32)
   add_executable(trolley_gui WIN32 src/gui_win32.cpp)
-  target_link_libraries(trolley_gui PRIVATE trolley_core user32 gdi32)
+  target_link_libraries(trolley_gui PRIVATE trolley_core user32 gdi32 gdiplus)
+  add_custom_command(TARGET trolley_gui POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+        "$<TARGET_FILE_DIR:trolley_gui>/assets"
+)
 endif()
 include(CTest)
 if(BUILD_TESTING)
