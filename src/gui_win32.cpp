@@ -27,7 +27,12 @@ using Steady = std::chrono::steady_clock;
 Steady::time_point lastUpdate;
 constexpr int WIDTH = 760;
 constexpr int HEIGHT = 450;
-constexpr int TRACK_Y[3] = {155, 245, 335};
+constexpr int TRACK_Y[3] = {205,285,365};
+constexpr COLORREF kBackgroundColor = RGB(228,228,224);
+constexpr COLORREF kHeaderColor = RGB(41,41,41);
+constexpr COLORREF kTextColor = RGB(48,48,48);
+constexpr COLORREF kTrackColor = RGB(96,96,96);
+constexpr COLORREF kTieColor = RGB(160,160,160);
 
 void fill(HDC dc, RECT r, COLORREF color) {
     HBRUSH b = CreateSolidBrush(color); FillRect(dc, &r, b); DeleteObject(b);
@@ -74,19 +79,17 @@ void drawSprite(HDC dc,Gdiplus::Bitmap* sprite,int x, int y,int width, int heigh
     }
 }
 void label(HDC dc, int x, int y, const std::wstring& str, int size, COLORREF color, bool bold=false) {
-    HFONT f = CreateFontW(-size,0,0,0,bold?FW_BOLD:FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
-        OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+    HFONT f = CreateFontW(-size,0,0,0,bold ? FW_BOLD : FW_NORMAL,FALSE, FALSE, FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"WickedMouse");
     HGDIOBJ old=SelectObject(dc,f); SetBkMode(dc,TRANSPARENT); SetTextColor(dc,color);
     TextOutW(dc,x,y,str.c_str(),static_cast<int>(str.size()));
     SelectObject(dc,old); DeleteObject(f);
 }
 void paintScene(HDC dc, int w, int h) {
     const auto snap=game.snapshot();
-    fill(dc,{0,0,w,h},RGB(211,213,177));
-    fill(dc,{0,0,w,83},RGB(47,65,54));
-    label(dc,30,18,L"TROLLEY TROUBLES",30,RGB(247,241,211),true);
-    label(dc,30,90,L"SCORE " + std::to_wstring(snap.score),20,RGB(49,66,53),true);
-    // label(dc, 255, 90, L"LIVES", 20, RGB(49,66,53), true);
+    fill(dc, {0, 0, w, h}, kBackgroundColor);
+    fill(dc, {0, 0, w, 83}, kHeaderColor);
+    label(dc,30,18,L"TROLLEY TROUBLES",30,RGB(245,245,240),false);
+    label(dc,30,85,L"SCORE " + std::to_wstring(snap.score),20,RGB(49,49,40),true);
     constexpr int kMaxLives = 3;
     int remainingLives = std::clamp(kMaxLives - snap.misses, 0, kMaxLives);
     constexpr int kLifeStartX = 170;
@@ -114,32 +117,27 @@ void paintScene(HDC dc, int w, int h) {
         if(snap.trolley[t]) {
             const auto state = display.state();
             if (state == trolley::DisplayState::Playing) {
-                drawSprite(dc, trolleySprite.get(), 134, y - 60, 110, 85);
+                constexpr int kTrolleyWidth = 110;
+                constexpr int kTrolleyHeight = 85;
+                constexpr int kTrolleyYOffset = 5;
+                drawSprite(dc,trolleySprite.get(),134,y-kTrolleyHeight+kTrolleyYOffset,kTrolleyWidth,kTrolleyHeight);
             }
             else if (state == trolley::DisplayState::Collision) {
                 constexpr int kCollisionWidth = 95;
-                int collisionHeight = static_cast<int>(kCollisionWidth * collisionSprite->GetHeight()/static_cast<double>(collisionSprite->GetWidth()));
-                int collisionY = y + 25 - collisionHeight;
-                drawSprite(dc, collisionSprite.get(), 134, collisionY, kCollisionWidth, collisionHeight);
+                int collisionHeight = static_cast<int>(kCollisionWidth*collisionSprite->GetHeight()/static_cast<double>(collisionSprite->GetWidth()));
+                int collisionY = y+25-collisionHeight;
+                drawSprite(dc,collisionSprite.get(),134,collisionY,kCollisionWidth,collisionHeight);
             }
             else if (display.game_over_visible()) {
                 constexpr int kGameOverWidth = 100;
-                int gameoverHeight = static_cast<int>(kGameOverWidth * gameOverSprite->GetHeight()/static_cast<double>(gameOverSprite->GetWidth()));
-                int gameoverY = y + 20 - gameoverHeight;
-                drawSprite(dc, gameOverSprite.get(), 134, gameoverY, kGameOverWidth, gameoverHeight);
+                int gameoverHeight = static_cast<int>(kGameOverWidth*gameOverSprite->GetHeight()/static_cast<double>(gameOverSprite->GetWidth()));
+                int gameoverY = y+20-gameoverHeight;
+                drawSprite(dc,gameOverSprite.get(),134,gameoverY,kGameOverWidth,gameoverHeight);
             }
         }
     }
-    // One real-time tick every 1s; no per-frame physics or redraw of sprite positions.
-    const int barX=30, barY=406, barW=695;
-    fill(dc,{barX,barY,barX+barW,barY+13},RGB(160,165,129));
-    int ready=static_cast<int>(barW*clock_.progress());
-    fill(dc,{barX,barY,barX+ready,barY+13},RGB(52,88,68));
-    label(dc, 31, 426,
-    L"Tick: " + std::to_wstring(clock_.interval().count()) + L" ms"
-    + L" | Ticks per junction: " + std::to_wstring(trolley::kStartingTicks)
-    + L" | Junction: " + std::to_wstring(clock_.interval().count() * trolley::kStartingTicks / 1000.0) + L" s",13, RGB(60,75,59));
-    // drawSprite(dc, trolleySprite.get(), 300, 120, 250, 200); -DEBUGGING, DO NOT UNCOMMENT UNLESS NEEDED
+    label(dc,31,426,L"Tick: "+std::to_wstring(clock_.interval().count())+L" ms"+L" | Ticks per junction: "+std::to_wstring(trolley::kStartingTicks)
+    +L" | Junction: "+std::to_wstring(clock_.interval().count()*trolley::kStartingTicks/1000.0)+L" s",13,RGB(60,75,59));
 }
 LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam) {
     switch(message) {
