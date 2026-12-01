@@ -5,7 +5,7 @@
 namespace trolley {
 
     constexpr int kCollisionDurationMs = 400;
-    constexpr int kBlinkHalfPeriodMs = 250;
+    constexpr int kBlinkHalfPeriodMs = 600;
     constexpr int kGameOverBlinks = 3;
 
     enum class DisplayState : uint8_t {

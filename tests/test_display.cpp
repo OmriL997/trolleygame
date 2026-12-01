@@ -28,21 +28,39 @@ int main() {
     assert(display.state() == DisplayState::Playing);
     display.start_game_over();
     assert(display.state() == DisplayState::GameOverBlink);
-    assert(display.game_over_visible() == true);
-    display.advance(249ms);
+    assert(display.game_over_visible());
+    // Before the first transition: still visible
+    display.advance(399ms);
     assert(display.state() == DisplayState::GameOverBlink);
-    assert(display.game_over_visible() == true);
+    assert(display.game_over_visible());
+    // 400ms: invisible
     display.advance(1ms);
     assert(display.state() == DisplayState::GameOverBlink);
-    assert(display.game_over_visible() == false);
-    display.advance(250ms);
+    assert(!display.game_over_visible());
+    // 800ms: visible again
+    display.advance(400ms);
     assert(display.state() == DisplayState::GameOverBlink);
-    assert(display.game_over_visible() == true);
-    display.advance(1000ms);
+    assert(display.game_over_visible());
+    // 1200ms: invisible
+    display.advance(400ms);
+    assert(display.state() == DisplayState::GameOverBlink);
+    assert(!display.game_over_visible());
+    // 1600ms: visible
+    display.advance(400ms);
+    assert(display.state() == DisplayState::GameOverBlink);
+    assert(display.game_over_visible());
+    // 2000ms: invisible
+    display.advance(400ms);
+    assert(display.state() == DisplayState::GameOverBlink);
+    assert(!display.game_over_visible());
+    // 2400ms: blinking ends, sprite remains visible
+    display.advance(400ms);
     assert(display.state() == DisplayState::GameOverIdle);
-    assert(display.game_over_visible() == true);
+    assert(display.game_over_visible());
+    // Reset returns to normal display
     display.reset();
     assert(display.state() == DisplayState::Playing);
-
+    assert(!display.game_over_visible());
+    assert(display.state() == DisplayState::Playing);
     std::cout << "Display tests passed.\n";
 }

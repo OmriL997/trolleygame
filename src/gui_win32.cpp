@@ -117,15 +117,15 @@ void paintScene(HDC dc, int w, int h) {
                 drawSprite(dc, trolleySprite.get(), 134, y - 60, 110, 85);
             }
             else if (state == trolley::DisplayState::Collision) {
-                constexpr int kCollisionWidth = 105;
+                constexpr int kCollisionWidth = 95;
                 int collisionHeight = static_cast<int>(kCollisionWidth * collisionSprite->GetHeight()/static_cast<double>(collisionSprite->GetWidth()));
                 int collisionY = y + 25 - collisionHeight;
                 drawSprite(dc, collisionSprite.get(), 134, collisionY, kCollisionWidth, collisionHeight);
             }
             else if (display.game_over_visible()) {
-                constexpr int kGameOverWidth = 110;
+                constexpr int kGameOverWidth = 100;
                 int gameoverHeight = static_cast<int>(kGameOverWidth * gameOverSprite->GetHeight()/static_cast<double>(gameOverSprite->GetWidth()));
-                int gameoverY = y + 25 - gameoverHeight;
+                int gameoverY = y + 20 - gameoverHeight;
                 drawSprite(dc, gameOverSprite.get(), 134, gameoverY, kGameOverWidth, gameoverHeight);
             }
         }
