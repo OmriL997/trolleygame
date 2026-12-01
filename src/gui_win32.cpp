@@ -88,6 +88,7 @@ void paintScene(HDC dc, int w, int h) {
     const auto snap=game.snapshot();
     fill(dc, {0, 0, w, h}, kBackgroundColor);
     fill(dc, {0, 0, w, 83}, kHeaderColor);
+    // Header text
     label(dc,30,18,L"TROLLEY TROUBLES",30,RGB(245,245,240),false);
     label(dc,30,85,L"SCORE " + std::to_wstring(snap.score),20,RGB(49,49,40),true);
     constexpr int kMaxLives = 3;
@@ -124,14 +125,18 @@ void paintScene(HDC dc, int w, int h) {
             }
             else if (state == trolley::DisplayState::Collision) {
                 constexpr int kCollisionWidth = 95;
+                constexpr int kCollisionYOffset = 5;
                 int collisionHeight = static_cast<int>(kCollisionWidth*collisionSprite->GetHeight()/static_cast<double>(collisionSprite->GetWidth()));
-                int collisionY = y+25-collisionHeight;
-                drawSprite(dc,collisionSprite.get(),134,collisionY,kCollisionWidth,collisionHeight);
+                int collisionY = y-collisionHeight+kCollisionYOffset;
+                drawSprite(dc,collisionSprite.get(),165,collisionY,kCollisionWidth,collisionHeight);
+                // The collision X position is offset to the right on purpose to make the collision look more as if the trolley is moving into the cow.
+                // This might be reworked in a future G&W console port
             }
             else if (display.game_over_visible()) {
                 constexpr int kGameOverWidth = 100;
+                constexpr int kGameOverYOffset = 5;
                 int gameoverHeight = static_cast<int>(kGameOverWidth*gameOverSprite->GetHeight()/static_cast<double>(gameOverSprite->GetWidth()));
-                int gameoverY = y+20-gameoverHeight;
+                int gameoverY = y + kGameOverYOffset - gameoverHeight;
                 drawSprite(dc,gameOverSprite.get(),134,gameoverY,kGameOverWidth,gameoverHeight);
             }
         }
@@ -216,8 +221,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     trolleySprite = std::make_unique<Gdiplus::Bitmap>(L"assets/trolley_moving.png");
     cowSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/cow_obstacle.png");
     lifeSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/lifeicon.png");
-    collisionSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/collision_TEMP.png");
-    gameOverSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/gameover_TEMP.png");
+    collisionSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/collision.png");
+    gameOverSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/gameover.png");
     if (trolleySprite->GetLastStatus() != Gdiplus::Ok) {
         MessageBoxW(nullptr, L"Failed to load trolley sprite.", L"Error", MB_OK | MB_ICONERROR);
     }
