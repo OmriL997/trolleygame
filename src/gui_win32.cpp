@@ -43,28 +43,6 @@ void line(HDC dc, int x1, int y1, int x2, int y2, int width, COLORREF color) {
     MoveToEx(dc,x1,y1,nullptr); LineTo(dc,x2,y2);
     SelectObject(dc,old); DeleteObject(pen);
 }
-void drawObstacle(HDC dc, int x, int y) {
-    // Main rectangle
-    fill(dc, {x,y-30,x+56,y+30}, RGB(135,66,48));
-    // Diagonal lines
-    line(dc,x+8,y-21,x+48,y+21,5,RGB(246,225,193));
-    line(dc,x+48,y-21,x+8,y+21,5,RGB(246,225,193));
-}
-void drawTrolley(HDC dc, Gdiplus::Bitmap* sprite, int x, int y, int width, int height) {
-    const COLORREF body = RGB(43,62,53);
-    fill(dc, {x,y,x+91,y+40}, body); // Main body
-    fill(dc, {x+18,y-20,x+58,y}, body); // Cabin
-    fill(dc, {x+62,y-12,x+70,y}, body); // Chimney
-    fill(dc, {x+30,y-15,x+49,y-3}, // Window
-         RGB(211,213,177));
-    // Wheels
-    HBRUSH brush = CreateSolidBrush(body);
-    HGDIOBJ old = SelectObject(dc, brush);
-    Ellipse(dc,x+11,y+35,x+31,y+54);
-    Ellipse(dc,x+62,y+35,x+82,y+54);
-    SelectObject(dc, old);
-    DeleteObject(brush);
-}
 void drawSprite(HDC dc,Gdiplus::Bitmap* sprite,int x, int y,int width, int height) {
     if (!sprite) {
         return;
@@ -148,7 +126,7 @@ LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam
     switch(message) {
     case WM_CREATE:
         lastUpdate=Steady::now();
-        SetTimer(window,1,16,nullptr);
+        SetTimer(window,1,100,nullptr);
         return 0;
     case WM_TIMER: {
         auto now=Steady::now();

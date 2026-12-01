@@ -7,7 +7,7 @@ namespace trolley {
 constexpr int kTracks = 3;
 constexpr int kObstaclePositions = 5;
 constexpr int kStartingTicks = kObstaclePositions;
-constexpr int kSuccessScore = 10;
+constexpr int kSuccessScore = 1;
 
 enum class Phase : uint8_t { Playing, GameOver };
 enum class Segment : uint8_t {

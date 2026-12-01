@@ -3,9 +3,9 @@
 
 namespace trolley {
 constexpr int kInitialTickMs = 1000;
-constexpr int kAccelerationStepMs = 50;
+constexpr int kAccelerationStepMs = 100;
 constexpr int kSuccessesPerLevel = 10;
-constexpr int kMinimumTickMs = 200;
+constexpr int kMinimumTickMs = 100;
 
 // Returns the tick interval in milliseconds.
 inline int calculate_tick_ms(int score, int success_score) {
