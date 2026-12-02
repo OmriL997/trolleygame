@@ -1,4 +1,5 @@
 #include "game.hpp"
+#include "spawn.hpp"
 #include <cassert>
 #include <iostream>
 using namespace trolley;
@@ -11,11 +12,18 @@ int main() {
     assert(g.snapshot().selected_track == 2);
     g.reset();
     for (int i=0; i<kStartingTicks; ++i) g.tick();
-    assert(g.snapshot().score == 10); // middle track is safe when top is blocked
+    assert(g.snapshot().score == kSuccessScore);
     assert(g.snapshot().completed_junctions == 1);
-    assert(g.snapshot().blocked_track == 2);
-    g.move_right();
-    for (int i=0; i<kStartingTicks; ++i) g.tick();
+    int blockedTrack = g.snapshot().blocked_track;
+    while (g.snapshot().selected_track < blockedTrack) {
+        g.move_right();
+    }
+    while (g.snapshot().selected_track > blockedTrack) {
+        g.move_left();
+    }
+    for (int i = 0; i < kStartingTicks; ++i) {
+        g.tick();
+    }
     assert(g.snapshot().misses == 1);
     assert(g.snapshot().segments[static_cast<std::size_t>(Segment::Miss1)]);
     g.reset();
@@ -77,5 +85,84 @@ int main() {
     assert(trolleyTest.snapshot().trolley[2]);
     trolleyTest.reset();
     assert(trolleyTest.snapshot().trolley[1]);
+    Game randomTest;
+    for (int i = 0; i < 100; ++i) {
+        auto snap = randomTest.snapshot();
+        assert(snap.blocked_track >= 0);
+        assert(snap.blocked_track < kTracks);
+        for (int tick = 0; tick < kStartingTicks; ++tick) {
+            randomTest.tick();
+        }
+        if (randomTest.snapshot().phase == Phase::GameOver) {
+            randomTest.reset();
+        }
+    }
+    assert(calculate_spawn_interval(0) == 5);
+    assert(calculate_spawn_interval(14) == 5);
+    assert(calculate_spawn_interval(15) == 4);
+    assert(calculate_spawn_interval(34) == 4);
+    assert(calculate_spawn_interval(35) == 3);
+    assert(calculate_spawn_interval(54) == 3);
+    assert(calculate_spawn_interval(55) == 2);
+    assert(calculate_spawn_interval(100) == 2);
+    Game obstacleStorageTest;
+    for (int tick = 0; tick < kStartingTicks * 3; ++tick) {
+        auto snap = obstacleStorageTest.snapshot();
+        int obstacleCount = 0;
+        for (int track = 0; track < kTracks; ++track) {
+            for (int pos = 0; pos < kObstaclePositions; ++pos) {
+                if (snap.obstacles[track][pos]) {
+                    ++obstacleCount;
+                }
+            }
+        }
+        assert(obstacleCount == 1);
+        obstacleStorageTest.tick();
+        if (obstacleStorageTest.snapshot().phase == Phase::GameOver) {
+            obstacleStorageTest.reset();
+        }
+    }
+    Game independentMovementTest;
+    for (int position = 0; position < kObstaclePositions; ++position) {
+        auto snap = independentMovementTest.snapshot();
+        int activeCount = 0;
+        for (int track = 0; track < kTracks; ++track) {
+            for (int pos = 0; pos < kObstaclePositions; ++pos) {
+                if (snap.obstacles[track][pos]) {
+                    ++activeCount;
+                    assert(pos == position);
+                }
+            }
+        }
+        assert(activeCount == 1);
+        if (position < kObstaclePositions - 1) {
+            independentMovementTest.tick();
+        }
+    }
+    Game multipleObstacleTest;
+    for (int tick = 0; tick < 200; ++tick) {
+        auto snap = multipleObstacleTest.snapshot();
+        int count = 0;
+        bool occupiedColumns[kObstaclePositions] = {};
+        for (int track = 0; track < kTracks; ++track) {
+            for (int pos = 0; pos < kObstaclePositions; ++pos) {
+                if (snap.obstacles[track][pos]) {
+                    ++count;
+                    // No two obstacles in the same column.
+                    assert(!occupiedColumns[pos]);
+                    occupiedColumns[pos] = true;
+                }
+            }
+        }
+        assert(count <= kMaxActiveObstacles);
+        // At least one empty column between obstacles.
+        for (int pos = 0; pos < kObstaclePositions - 1; ++pos) {
+            assert(!(occupiedColumns[pos] && occupiedColumns[pos + 1]));
+        }
+        multipleObstacleTest.tick();
+        if (multipleObstacleTest.snapshot().phase == Phase::GameOver) {
+            multipleObstacleTest.reset();
+        }
+    }
     std::cout << "All tests passed.\n";
 }

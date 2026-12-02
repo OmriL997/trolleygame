@@ -2,12 +2,14 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <random>
 
 namespace trolley {
 constexpr int kTracks = 3;
 constexpr int kObstaclePositions = 5;
 constexpr int kStartingTicks = kObstaclePositions;
 constexpr int kSuccessScore = 1;
+constexpr int kMaxActiveObstacles = (kObstaclePositions+1)/2;
 
 enum class Phase : uint8_t { Playing, GameOver };
 enum class Segment : uint8_t {
@@ -21,6 +23,11 @@ using ObstacleMap = std::array<
     std::array<bool, kObstaclePositions>,
     kTracks
 >;
+
+struct ActiveObstacle {
+    int track = 0;
+    int position = 0;
+};
 
 struct Snapshot {
     int selected_track = 1;
@@ -47,12 +54,14 @@ public:
     Snapshot snapshot() const;
 private:
     int selected_ = 1;
-    int blocked_ = 0;
-    int remaining_ = kStartingTicks;
     int score_ = 0;
     int misses_ = 0;
     int junctions_ = 0;
+    int activeObstacleCount_ = 0;
     Phase phase_ = Phase::Playing;
-    void next_junction();
+    std::mt19937 rng_{std::random_device{}()};
+    std::array<ActiveObstacle, kMaxActiveObstacles> activeObstacles_{};
+    int ticksSinceSpawn_ = 0;
+    void spawn_obstacle();
 };
 } // namespace trolley
