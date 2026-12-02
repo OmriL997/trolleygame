@@ -1,102 +1,173 @@
 #include "game.hpp"
 #include "spawn.hpp"
+#include <array>
 #include <cassert>
+#include <cstddef>
 #include <iostream>
+
 using namespace trolley;
-int main() {
-    Game g;
-    assert(g.snapshot().selected_track == 1);
-    g.move_left(); g.move_left();
-    assert(g.snapshot().selected_track == 0);
-    g.move_right(); g.move_right(); g.move_right();
-    assert(g.snapshot().selected_track == 2);
-    g.reset();
-    for (int i=0; i<kStartingTicks; ++i) g.tick();
-    assert(g.snapshot().score == kSuccessScore);
-    assert(g.snapshot().completed_junctions == 1);
-    int blockedTrack = g.snapshot().blocked_track;
-    while (g.snapshot().selected_track < blockedTrack) {
-        g.move_right();
-    }
-    while (g.snapshot().selected_track > blockedTrack) {
-        g.move_left();
-    }
-    for (int i = 0; i < kStartingTicks; ++i) {
-        g.tick();
-    }
-    assert(g.snapshot().misses == 1);
-    assert(g.snapshot().segments[static_cast<std::size_t>(Segment::Miss1)]);
-    g.reset();
-    assert(g.snapshot().score == 0 && g.snapshot().misses == 0);
-    Game movementTest;
-    assert(movementTest.snapshot().obstacle_position == 0);
-    for (int i = 1; i < kStartingTicks; ++i) {
-        movementTest.tick();
-        assert(movementTest.snapshot().obstacle_position == i);
-    }
-    movementTest.tick();
-    assert(movementTest.snapshot().obstacle_position == 0);
-    assert(movementTest.snapshot().completed_junctions == 1);
-    Game gameOverTest;
-    for (int miss = 0; miss < 3; ++miss) {
-        int blockedTrack = gameOverTest.snapshot().blocked_track;
-        while (gameOverTest.snapshot().selected_track < blockedTrack) {gameOverTest.move_right();}
-        while (gameOverTest.snapshot().selected_track > blockedTrack) {gameOverTest.move_left();}
-        for (int tick = 0; tick < kStartingTicks; ++tick) {gameOverTest.tick();}
-    }
-    assert(gameOverTest.snapshot().phase == Phase::GameOver);
-    assert(gameOverTest.snapshot().misses == 3);
-    assert(gameOverTest.snapshot().obstacle_position == kStartingTicks - 1);
-    gameOverTest.tick();
-    assert(gameOverTest.snapshot().phase == Phase::GameOver);
-    assert(gameOverTest.snapshot().obstacle_position == kStartingTicks - 1);
-    assert(gameOverTest.snapshot().misses == 3);
-    gameOverTest.reset();
-    assert(gameOverTest.snapshot().phase == Phase::Playing);
-    assert(gameOverTest.snapshot().misses == 0);
-    assert(gameOverTest.snapshot().obstacle_position == 0);
-    Game matrixTest;
-    for (int i = 0; i < kStartingTicks*2; ++i) {
-        matrixTest.tick();
-        auto snap = matrixTest.snapshot();
-        int activeSegments = 0;
-        for (int track = 0; track < kTracks; ++track) {
-            for (int pos = 0; pos < kObstaclePositions; ++pos) {
-                if (snap.obstacles[track][pos]) {
-                    ++activeSegments;
-                }
+namespace {
+int countObstacles(const Snapshot& snap) {
+    int count = 0;
+    for (int track = 0; track < kTracks; ++track) {
+        for (int pos = 0; pos < kObstaclePositions; ++pos) {
+            if (snap.obstacles[track][pos]) {
+                ++count;
             }
         }
-        assert(activeSegments == 1);
-        assert(snap.obstacles[snap.blocked_track][snap.obstacle_position]);
     }
-    Game trolleyTest;
-    auto snap = trolleyTest.snapshot();
-    assert(snap.trolley[1]);
-    assert(!snap.trolley[0]);
-    assert(!snap.trolley[2]);
-    trolleyTest.move_left();
-    assert(trolleyTest.snapshot().trolley[0]);
-    assert(!trolleyTest.snapshot().trolley[1]);
-    assert(!trolleyTest.snapshot().trolley[2]);
-    for (int i = 0; i < 2; i++) trolleyTest.move_right();
-    assert(!trolleyTest.snapshot().trolley[0]);
-    assert(!trolleyTest.snapshot().trolley[1]);
-    assert(trolleyTest.snapshot().trolley[2]);
-    trolleyTest.reset();
-    assert(trolleyTest.snapshot().trolley[1]);
-    Game randomTest;
-    for (int i = 0; i < 100; ++i) {
-        auto snap = randomTest.snapshot();
-        assert(snap.blocked_track >= 0);
-        assert(snap.blocked_track < kTracks);
-        for (int tick = 0; tick < kStartingTicks; ++tick) {
-            randomTest.tick();
-        }
-        if (randomTest.snapshot().phase == Phase::GameOver) {
-            randomTest.reset();
+    return count;
+}
+int obstacleTrackAt(const Snapshot& snap, int position) {
+    int result = -1;
+    for (int track = 0; track < kTracks; ++track) {
+        if (snap.obstacles[track][position]) {
+            assert(result == -1);
+            result = track;
         }
     }
+    return result;
+}
+
+void moveToTrack(Game& game, int target) {
+    assert(target >= 0 && target < kTracks);
+    while (game.snapshot().selected_track < target) {
+        game.move_right();
+    }
+    while (game.snapshot().selected_track > target) {
+        game.move_left();
+    }
+}
+
+void verifySnapshot(const Snapshot& snap) {
+    assert(snap.selected_track >= 0);
+    assert(snap.selected_track < kTracks);
+    assert(snap.misses >= 0 && snap.misses <= 3);
+    assert(snap.score >= 0);
+    int trolleyCount = 0;
+    for (int track = 0; track < kTracks; ++track) {
+        if (snap.trolley[track]) {
+            ++trolleyCount;
+            assert(track == snap.selected_track);
+        }
+    }
+    assert(trolleyCount == 1);
+    std::array<bool, kObstaclePositions> occupied{};
+    for (int pos = 0; pos < kObstaclePositions; ++pos) {
+        const int track = obstacleTrackAt(snap, pos);
+        occupied[pos] = track != -1;
+        if (pos > 0) {
+            assert(!(occupied[pos] && occupied[pos - 1]));
+        }
+    }
+    assert(countObstacles(snap) <= kMaxActiveObstacles);
+    // Each resolved obstacle causes exactly one success or miss.
+    assert(snap.completed_junctions ==
+           snap.score / kSuccessScore + snap.misses);
+    if (snap.phase == Phase::GameOver) {
+        assert(snap.misses == 3);
+    }
+    for (int miss = 0; miss < 3; ++miss) {
+        const bool expected = miss < snap.misses;
+        assert(snap.segments[static_cast<std::size_t>(Segment::Miss1) + miss] == expected);
+    }
+}
+
+void testMovementAndReset() {
+    Game game;
+    assert(game.snapshot().selected_track == 1);
+    game.move_left();
+    game.move_left();
+    assert(game.snapshot().selected_track == 0);
+    game.move_right();
+    game.move_right();
+    game.move_right();
+    assert(game.snapshot().selected_track == 2);
+    game.reset();
+    const auto snap = game.snapshot();
+    assert(snap.selected_track == 1);
+    assert(snap.score == 0);
+    assert(snap.misses == 0);
+    assert(snap.completed_junctions == 0);
+    assert(snap.phase == Phase::Playing);
+    assert(countObstacles(snap) == 1);
+    assert(obstacleTrackAt(snap, 0) != -1);
+    verifySnapshot(snap);
+}
+
+void testObstacleMovement() {
+    Game game;
+    const int firstTrack =
+        obstacleTrackAt(game.snapshot(), 0);
+    assert(firstTrack != -1);
+    for (int pos = 1; pos < kObstaclePositions; ++pos) {
+        game.tick();
+        const auto snap = game.snapshot();
+        assert(countObstacles(snap) == 1);
+        assert(obstacleTrackAt(snap, pos) == firstTrack);
+        verifySnapshot(snap);
+    }
+    // Avoid the approaching obstacle.
+    const int safeTrack = (firstTrack + 1) % kTracks;
+    moveToTrack(game, safeTrack);
+    game.tick();
+    const auto snap = game.snapshot();
+    assert(snap.score == kSuccessScore);
+    assert(snap.misses == 0);
+    assert(snap.completed_junctions == 1);
+    // At the initial difficulty, a new obstacle
+    // appears after five ticks.
+    assert(countObstacles(snap) == 1);
+    assert(obstacleTrackAt(snap, 0) != -1);
+    verifySnapshot(snap);
+}
+
+void testCollisionAndGameOver() {
+    Game game;
+    for (int miss = 1; miss <= 3; ++miss) {
+        const auto before = game.snapshot();
+        // At score zero, the newly spawned obstacle
+        // starts at column zero.
+        const int blockedTrack = obstacleTrackAt(before, 0);
+        assert(blockedTrack != -1);
+        moveToTrack(game, blockedTrack);
+        for (int tick = 0; tick < kObstaclePositions; ++tick) {
+            game.tick();
+        }
+        const auto after = game.snapshot();
+        assert(after.misses == miss);
+        assert(after.score == 0);
+        assert(after.completed_junctions == miss);
+        assert(after.segments[static_cast<std::size_t>(Segment::Miss1) + miss - 1]);
+        if (miss < 3) {
+            assert(after.phase == Phase::Playing);
+            assert(countObstacles(after) == 1);
+        }
+    }
+    const auto gameOver = game.snapshot();
+    assert(gameOver.phase == Phase::GameOver);
+    assert(gameOver.misses == 3);
+    game.tick();
+    game.move_left();
+    game.move_right();
+    const auto frozen = game.snapshot();
+    assert(frozen.phase == Phase::GameOver);
+    assert(frozen.score == gameOver.score);
+    assert(frozen.misses == gameOver.misses);
+    assert(frozen.completed_junctions == gameOver.completed_junctions);
+    assert(frozen.selected_track == gameOver.selected_track);
+    game.reset();
+    const auto reset = game.snapshot();
+    assert(reset.phase == Phase::Playing);
+    assert(reset.score == 0);
+    assert(reset.misses == 0);
+    assert(reset.completed_junctions == 0);
+    assert(reset.selected_track == 1);
+    assert(countObstacles(reset) == 1);
+    verifySnapshot(reset);
+}
+
+void testDifficultyFunctions() {
     assert(calculate_spawn_interval(0) == 5);
     assert(calculate_spawn_interval(14) == 5);
     assert(calculate_spawn_interval(15) == 4);
@@ -105,64 +176,56 @@ int main() {
     assert(calculate_spawn_interval(54) == 3);
     assert(calculate_spawn_interval(55) == 2);
     assert(calculate_spawn_interval(100) == 2);
-    Game obstacleStorageTest;
-    for (int tick = 0; tick < kStartingTicks * 3; ++tick) {
-        auto snap = obstacleStorageTest.snapshot();
-        int obstacleCount = 0;
-        for (int track = 0; track < kTracks; ++track) {
-            for (int pos = 0; pos < kObstaclePositions; ++pos) {
-                if (snap.obstacles[track][pos]) {
-                    ++obstacleCount;
-                }
-            }
+    assert(kMaxActiveObstacles == (kObstaclePositions + 1) / 2);
+}
+
+void testMultipleObstaclesAndScoring() {
+    Game game;
+    bool sawTwoObstacles = false;
+    bool sawThreeObstacles = false;
+    // Advance through all difficulty thresholds,
+    // avoiding every obstacle as it reaches the trolley.
+    for (int tick = 0; tick < 1000; ++tick) {
+        const auto before = game.snapshot();
+        verifySnapshot(before);
+        const int active = countObstacles(before);
+        if (before.score >= 15 && active >= 2) {
+            sawTwoObstacles = true;
         }
-        assert(obstacleCount == 1);
-        obstacleStorageTest.tick();
-        if (obstacleStorageTest.snapshot().phase == Phase::GameOver) {
-            obstacleStorageTest.reset();
+        if (before.score >= 55 && active >= 3) {
+            sawThreeObstacles = true;
         }
+        if (before.score >= 70 && sawThreeObstacles) {
+            break;
+        }
+        const int approachingTrack =
+            obstacleTrackAt(before, kObstaclePositions - 1);
+        if (approachingTrack != -1) {
+            const int safeTrack =
+                (approachingTrack + 1) % kTracks;
+            moveToTrack(game, safeTrack);
+        }
+        game.tick();
+        const auto after = game.snapshot();
+        verifySnapshot(after);
+        // This test always avoids imminent obstacles.
+        assert(after.misses == 0);
+        assert(after.phase == Phase::Playing);
+        assert(after.score >= before.score);
+        assert(after.score <= before.score + kSuccessScore);
     }
-    Game independentMovementTest;
-    for (int position = 0; position < kObstaclePositions; ++position) {
-        auto snap = independentMovementTest.snapshot();
-        int activeCount = 0;
-        for (int track = 0; track < kTracks; ++track) {
-            for (int pos = 0; pos < kObstaclePositions; ++pos) {
-                if (snap.obstacles[track][pos]) {
-                    ++activeCount;
-                    assert(pos == position);
-                }
-            }
-        }
-        assert(activeCount == 1);
-        if (position < kObstaclePositions - 1) {
-            independentMovementTest.tick();
-        }
-    }
-    Game multipleObstacleTest;
-    for (int tick = 0; tick < 200; ++tick) {
-        auto snap = multipleObstacleTest.snapshot();
-        int count = 0;
-        bool occupiedColumns[kObstaclePositions] = {};
-        for (int track = 0; track < kTracks; ++track) {
-            for (int pos = 0; pos < kObstaclePositions; ++pos) {
-                if (snap.obstacles[track][pos]) {
-                    ++count;
-                    // No two obstacles in the same column.
-                    assert(!occupiedColumns[pos]);
-                    occupiedColumns[pos] = true;
-                }
-            }
-        }
-        assert(count <= kMaxActiveObstacles);
-        // At least one empty column between obstacles.
-        for (int pos = 0; pos < kObstaclePositions - 1; ++pos) {
-            assert(!(occupiedColumns[pos] && occupiedColumns[pos + 1]));
-        }
-        multipleObstacleTest.tick();
-        if (multipleObstacleTest.snapshot().phase == Phase::GameOver) {
-            multipleObstacleTest.reset();
-        }
-    }
-    std::cout << "All tests passed.\n";
+    const auto finalSnap = game.snapshot();
+    assert(finalSnap.score >= 70);
+    assert(finalSnap.misses == 0);
+    assert(sawTwoObstacles);
+    assert(sawThreeObstacles);
+}
+} // namespace
+int main() {
+    testMovementAndReset();
+    testObstacleMovement();
+    testCollisionAndGameOver();
+    testDifficultyFunctions();
+    testMultipleObstaclesAndScoring();
+    std::cout << "All game tests passed.\n";
 }

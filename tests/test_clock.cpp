@@ -5,35 +5,121 @@
 #include <chrono>
 #include <iostream>
 #include <stdexcept>
+
 using namespace trolley;
 using namespace std::chrono_literals;
-int main() {
-    Game g;
+
+namespace {
+
+int countObstacles(const Snapshot& snap) {
+    int count = 0;
+    for (int track = 0; track < kTracks; ++track) {
+        for (int pos = 0; pos < kObstaclePositions; ++pos) {
+            if (snap.obstacles[track][pos]) {
+                ++count;
+            }
+        }
+    }
+    return count;
+}
+
+void testClockAccumulation() {
+    Game game;
     GameClock clock(800ms);
-    clock.advance(799ms,g);
-    assert(g.snapshot().ticks_until_junction==5);
-    clock.advance(1ms,g);
-    assert(g.snapshot().ticks_until_junction==4);
-    clock.advance(3200ms,g);
-    assert(g.snapshot().completed_junctions==1);
-    assert(g.snapshot().ticks_until_junction==5); // fixed duration by default
-    assert(g.snapshot().score==10);
+    assert(clock.interval() == 800ms);
+    assert(clock.progress() == 0.0);
+    clock.advance(799ms, game);
+    assert(game.snapshot().completed_junctions == 0);
+    assert(game.snapshot().obstacle_position == 0);
+    assert(clock.progress() > 0.0);
+    assert(clock.progress() < 1.0);
+    clock.advance(1ms, game);
+    assert(game.snapshot().obstacle_position == 1);
+    assert(game.snapshot().completed_junctions == 0);
+    assert(clock.progress() == 0.0);
+    // Four further ticks resolve the first obstacle.
+    clock.advance(3200ms, game);
+    const auto snap = game.snapshot();
+    assert(snap.completed_junctions == 1);
+    // Whether the first obstacle was hit is random.
+    assert(snap.score + snap.misses == 1);
+    assert(snap.phase == Phase::Playing);
+    assert(countObstacles(snap) == 1);
+    assert(snap.obstacle_position == 0);
+    assert(clock.progress() == 0.0);
+}
+
+void testClockReset() {
+    Game game;
+    GameClock clock(1000ms);
+    clock.advance(450ms, game);
+    assert(clock.progress() > 0.0);
+    assert(game.snapshot().completed_junctions == 0);
     clock.reset();
-    assert(clock.progress()==0);
-    g.reset();
-    bool caught=false;
-    try { GameClock bad(0ms); } catch(const std::invalid_argument&) { caught=true; }
+    assert(clock.progress() == 0.0);
+    clock.advance(999ms, game);
+    assert(game.snapshot().obstacle_position == 0);
+    clock.advance(1ms, game);
+    assert(game.snapshot().obstacle_position == 1);
+}
+
+void testInvalidIntervals() {
+    bool caught = false;
+    try {
+        GameClock invalid(0ms);
+    } catch (const std::invalid_argument&) {
+        caught = true;
+    }
     assert(caught);
-    GameClock speedTest(std::chrono::milliseconds(1000));
-    speedTest.set_interval(std::chrono::milliseconds(950));
-    assert(speedTest.interval() == std::chrono::milliseconds(950));
-    Game speedGame;
-    speedTest.advance(std::chrono::milliseconds(949), speedGame);
-    assert(speedGame.snapshot().obstacle_position == 0);
-    speedTest.advance(std::chrono::milliseconds(1), speedGame);
-    assert(speedGame.snapshot().obstacle_position == 1);
-    speedTest.advance(std::chrono::milliseconds(950), speedGame);
-    assert(speedGame.snapshot().obstacle_position == 2);
+    caught = false;
+    try {
+        GameClock invalid(-1ms);
+    } catch (const std::invalid_argument&) {
+        caught = true;
+    }
+    assert(caught);
+    GameClock clock(1000ms);
+    caught = false;
+    try {
+        clock.set_interval(0ms);
+    } catch (const std::invalid_argument&) {
+        caught = true;
+    }
+    assert(caught);
+    assert(clock.interval() == 1000ms);
+}
+
+void testIntervalChanges() {
+    Game game;
+    GameClock clock(1000ms);
+    clock.set_interval(950ms);
+    assert(clock.interval() == 950ms);
+    clock.advance(949ms, game);
+    assert(game.snapshot().obstacle_position == 0);
+    clock.advance(1ms, game);
+    assert(game.snapshot().obstacle_position == 1);
+    clock.advance(950ms, game);
+    assert(game.snapshot().obstacle_position == 2);
+    clock.set_interval(500ms);
+    assert(clock.interval() == 500ms);
+    clock.advance(500ms, game);
+    assert(game.snapshot().obstacle_position == 3);
+}
+
+void testNonPositiveElapsed() {
+    Game game;
+    GameClock clock(1000ms);
+    const auto before = game.snapshot();
+    clock.advance(0ms, game);
+    clock.advance(-100ms, game);
+    const auto after = game.snapshot();
+    assert(after.obstacle_position == before.obstacle_position);
+    assert(after.completed_junctions == before.completed_junctions);
+    assert(after.score == before.score);
+    assert(after.misses == before.misses);
+    assert(clock.progress() == 0.0);
+}
+void testSpeedCalculation() {
     assert(calculate_tick_ms(0, kSuccessScore) == 1000);
     assert(calculate_tick_ms(9, kSuccessScore) == 1000);
     assert(calculate_tick_ms(10, kSuccessScore) == 900);
@@ -43,5 +129,17 @@ int main() {
     assert(calculate_tick_ms(80, kSuccessScore) == 200);
     assert(calculate_tick_ms(90, kSuccessScore) == 100);
     assert(calculate_tick_ms(100, kSuccessScore) == 100);
-    std::cout << "Clock tests passed.\n";
+    // The minimum interval must never be exceeded.
+    assert(calculate_tick_ms(1000, kSuccessScore) ==
+           kMinimumTickMs);
+}
+} // namespace
+int main() {
+    testClockAccumulation();
+    testClockReset();
+    testInvalidIntervals();
+    testIntervalChanges();
+    testNonPositiveElapsed();
+    testSpeedCalculation();
+    std::cout << "All clock tests passed.\n";
 }
