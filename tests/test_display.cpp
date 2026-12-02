@@ -59,7 +59,6 @@ int main() {
     assert(display.game_over_visible());
     // Reset returns to normal display
     display.reset();
-    assert(display.state() == DisplayState::Playing);
     assert(!display.game_over_visible());
     assert(display.state() == DisplayState::Playing);
     std::cout << "Display tests passed.\n";

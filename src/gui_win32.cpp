@@ -30,9 +30,6 @@ constexpr int HEIGHT = 450;
 constexpr int TRACK_Y[3] = {205,285,365};
 constexpr COLORREF kBackgroundColor = RGB(228,228,224);
 constexpr COLORREF kHeaderColor = RGB(41,41,41);
-constexpr COLORREF kTextColor = RGB(48,48,48);
-constexpr COLORREF kTrackColor = RGB(96,96,96);
-constexpr COLORREF kTieColor = RGB(160,160,160);
 
 void fill(HDC dc, RECT r, COLORREF color) {
     HBRUSH b = CreateSolidBrush(color); FillRect(dc, &r, b); DeleteObject(b);
@@ -76,6 +73,12 @@ void paintScene(HDC dc, int w, int h) {
     constexpr int kLifeWidth = 36;
     int kLifeHeight = static_cast<int>(kLifeWidth * lifeSprite->GetHeight()/static_cast<double>(lifeSprite->GetWidth()));;
     constexpr int kLifeSpacing = 40;
+    constexpr int kCowWidth = 75;
+    constexpr int kCowYOffset = 5;
+    const int cowHeight = static_cast<int>(
+        kCowWidth * cowSprite->GetHeight() /
+        static_cast<double>(cowSprite->GetWidth())
+    );
     for (int i = 0; i < remainingLives; ++i) {
         drawSprite(dc,lifeSprite.get(),kLifeStartX+i*kLifeSpacing,kLifeY,kLifeWidth,kLifeHeight);
     }
@@ -86,11 +89,8 @@ void paintScene(HDC dc, int w, int h) {
         line(dc,20,y-8,735,y-8,4,RGB(65,78,64));
         line(dc,20,y+8,735,y+8,4,RGB(65,78,64));
         for (int pos = 0; pos < trolley::kObstaclePositions; ++pos) {
-            constexpr int cowWidth = 75;
-            constexpr int cowYOffset = 5;
-            int cowHeight = static_cast<int>(cowWidth * cowSprite->GetHeight()/static_cast<double>(cowSprite->GetWidth()));
             if (snap.obstacles[t][pos]) {
-                drawSprite(dc,cowSprite.get(),624-90*pos,y-cowHeight+cowYOffset,cowWidth,cowHeight);
+                drawSprite(dc,cowSprite.get(),624-90*pos,y-cowHeight+kCowYOffset,kCowWidth,cowHeight);
             }
         }
         if(snap.trolley[t]) {

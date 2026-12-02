@@ -14,13 +14,6 @@ namespace trolley {
         GameOverBlink,
         GameOverIdle
     };
-    enum class VisualAsset : uint8_t {
-        TrolleyMoving,
-        TrolleyGameOver,
-        CollisionSprite,
-        LifeIcon,
-        ObstacleCow
-    };
 
     class DisplayController {
     public:
