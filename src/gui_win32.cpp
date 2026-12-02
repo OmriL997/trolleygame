@@ -25,6 +25,11 @@ std::unique_ptr<Gdiplus::Bitmap> collisionSprite;
 std::unique_ptr<Gdiplus::Bitmap> gameOverSprite;
 using Steady = std::chrono::steady_clock;
 Steady::time_point lastUpdate;
+HDC backDC = nullptr;
+HBITMAP backBitmap = nullptr;
+HGDIOBJ originalBitmap = nullptr;
+int backWidth = 0;
+int backHeight = 0;
 constexpr int WIDTH = 760;
 constexpr int HEIGHT = 450;
 constexpr int TRACK_Y[3] = {205,285,365};
@@ -39,6 +44,57 @@ void line(HDC dc, int x1, int y1, int x2, int y2, int width, COLORREF color) {
     HGDIOBJ old = SelectObject(dc, pen);
     MoveToEx(dc,x1,y1,nullptr); LineTo(dc,x2,y2);
     SelectObject(dc,old); DeleteObject(pen);
+}
+std::unique_ptr<Gdiplus::Bitmap> loadScaledSprite(
+    const wchar_t* path,
+    int targetWidth,
+    int targetHeight = 0
+) {
+    Gdiplus::Bitmap original(path);
+    if (original.GetLastStatus() != Gdiplus::Ok ||
+        original.GetWidth() == 0 ||
+        original.GetHeight() == 0 ||
+        targetWidth <= 0) {
+        return nullptr;
+    }
+    if (targetHeight == 0) {
+        targetHeight = std::max(
+            1,
+            static_cast<int>(
+                targetWidth * original.GetHeight() /
+                static_cast<double>(original.GetWidth())
+            )
+        );
+    }
+    if (targetHeight <= 0)
+        return nullptr;
+    auto scaled = std::make_unique<Gdiplus::Bitmap>(
+        targetWidth,
+        targetHeight,
+        PixelFormat32bppARGB
+    );
+    if (scaled->GetLastStatus() != Gdiplus::Ok)
+        return nullptr;
+
+    {
+        Gdiplus::Graphics graphics(scaled.get());
+        if (graphics.GetLastStatus() != Gdiplus::Ok)
+            return nullptr;
+
+        graphics.Clear(Gdiplus::Color(0, 0, 0, 0));
+        auto status = graphics.DrawImage(
+            &original,
+            Gdiplus::Rect(0, 0, targetWidth, targetHeight),
+            0,
+            0,
+            original.GetWidth(),
+            original.GetHeight(),
+            Gdiplus::UnitPixel
+        );
+        if (status != Gdiplus::Ok)
+            return nullptr;
+    }
+    return scaled;
 }
 void drawSprite(HDC dc,Gdiplus::Bitmap* sprite,int x, int y,int width, int height) {
     if (!sprite) {
@@ -71,14 +127,11 @@ void paintScene(HDC dc, int w, int h) {
     constexpr int kLifeStartX = 170;
     constexpr int kLifeY = 90;
     constexpr int kLifeWidth = 36;
-    int kLifeHeight = static_cast<int>(kLifeWidth * lifeSprite->GetHeight()/static_cast<double>(lifeSprite->GetWidth()));;
+    int kLifeHeight = static_cast<int>(lifeSprite->GetHeight());
     constexpr int kLifeSpacing = 40;
     constexpr int kCowWidth = 75;
     constexpr int kCowYOffset = 5;
-    const int cowHeight = static_cast<int>(
-        kCowWidth * cowSprite->GetHeight() /
-        static_cast<double>(cowSprite->GetWidth())
-    );
+    const int cowHeight = static_cast<int>(cowSprite->GetHeight());
     for (int i = 0; i < remainingLives; ++i) {
         drawSprite(dc,lifeSprite.get(),kLifeStartX+i*kLifeSpacing,kLifeY,kLifeWidth,kLifeHeight);
     }
@@ -104,7 +157,7 @@ void paintScene(HDC dc, int w, int h) {
             else if (state == trolley::DisplayState::Collision) {
                 constexpr int kCollisionWidth = 95;
                 constexpr int kCollisionYOffset = 5;
-                int collisionHeight = static_cast<int>(kCollisionWidth*collisionSprite->GetHeight()/static_cast<double>(collisionSprite->GetWidth()));
+                int collisionHeight = static_cast<int>(collisionSprite->GetHeight());
                 int collisionY = y-collisionHeight+kCollisionYOffset;
                 drawSprite(dc,collisionSprite.get(),165,collisionY,kCollisionWidth,collisionHeight);
                 // The collision X position is offset to the right on purpose to make the collision look more as if the trolley is moving into the cow.
@@ -113,7 +166,7 @@ void paintScene(HDC dc, int w, int h) {
             else if (display.game_over_visible()) {
                 constexpr int kGameOverWidth = 100;
                 constexpr int kGameOverYOffset = 5;
-                int gameoverHeight = static_cast<int>(kGameOverWidth*gameOverSprite->GetHeight()/static_cast<double>(gameOverSprite->GetWidth()));
+                int gameoverHeight = static_cast<int>(gameOverSprite->GetHeight());
                 int gameoverY = y + kGameOverYOffset - gameoverHeight;
                 drawSprite(dc,gameOverSprite.get(),134,gameoverY,kGameOverWidth,gameoverHeight);
             }
@@ -121,6 +174,37 @@ void paintScene(HDC dc, int w, int h) {
     }
     label(dc,31,426,L"Tick: "+std::to_wstring(clock_.interval().count())+L" ms"+L" | Ticks per junction: "+std::to_wstring(trolley::kStartingTicks)
     +L" | Junction: "+std::to_wstring(clock_.interval().count()*trolley::kStartingTicks/1000.0)+L" s",13,RGB(60,75,59));
+}
+bool ensureBackBuffer(HDC screenDC, int width, int height) {
+    if (width <= 0 || height <= 0)
+        return false;
+    if (!backDC) {
+        backDC = CreateCompatibleDC(screenDC);
+        if (!backDC)
+            return false;
+    }
+    if (backBitmap &&
+        backWidth == width &&
+        backHeight == height) {
+        return true;
+    }
+    HBITMAP newBitmap =
+        CreateCompatibleBitmap(screenDC, width, height);
+    if (!newBitmap)
+        return false;
+    HGDIOBJ previous = SelectObject(backDC, newBitmap);
+    if (!previous || previous == HGDI_ERROR) {
+        DeleteObject(newBitmap);
+        return false;
+    }
+    if (!originalBitmap)
+        originalBitmap = previous;
+    if (backBitmap)
+        DeleteObject(backBitmap);
+    backBitmap = newBitmap;
+    backWidth = width;
+    backHeight = height;
+    return true;
 }
 LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam) {
     switch(message) {
@@ -173,19 +257,37 @@ LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam
         InvalidateRect(window,nullptr,FALSE);
         return 0;
     case WM_PAINT: {
-        PAINTSTRUCT ps; HDC dc=BeginPaint(window,&ps);
-        RECT rc;GetClientRect(window,&rc);
-        int w=rc.right, h=rc.bottom;
-        HDC mem=CreateCompatibleDC(dc);
-        HBITMAP bmp=CreateCompatibleBitmap(dc,w,h);
-        HGDIOBJ old=SelectObject(mem,bmp);
-        paintScene(mem,w,h);
-        BitBlt(dc,0,0,w,h,mem,0,0,SRCCOPY);
-        SelectObject(mem,old);DeleteObject(bmp);DeleteDC(mem);
-        EndPaint(window,&ps);
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(window, &ps);
+        RECT rc;
+        GetClientRect(window, &rc);
+        const int w = rc.right - rc.left;
+        const int h = rc.bottom - rc.top;
+        if (ensureBackBuffer(dc, w, h)) {
+            paintScene(backDC, w, h);
+            BitBlt(dc,0,0,w,h,backDC,0,0,SRCCOPY);
+        } else if (w > 0 && h > 0) { // Fallback if the back buffer cannot be created.
+            paintScene(dc, w, h);
+        }
+        EndPaint(window, &ps);
         return 0;
     }
-    case WM_DESTROY: KillTimer(window,1);PostQuitMessage(0);return 0;
+    case WM_DESTROY:
+        KillTimer(window, 1);
+        if (backDC) {
+            if (originalBitmap)
+                SelectObject(backDC, originalBitmap);
+            if (backBitmap)
+                DeleteObject(backBitmap);
+            DeleteDC(backDC);
+        }
+        backDC = nullptr;
+        backBitmap = nullptr;
+        originalBitmap = nullptr;
+        backWidth = 0;
+        backHeight = 0;
+        PostQuitMessage(0);
+        return 0;
     }
     return DefWindowProcW(window,message,wparam,lparam);
 }
@@ -196,11 +298,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     if (Gdiplus::GdiplusStartup(&gdiplusToken, &startupInput, nullptr) != Gdiplus::Ok) {
         return 1;
     }
-    trolleySprite = std::make_unique<Gdiplus::Bitmap>(L"assets/trolley_moving.png");
-    cowSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/cow_obstacle.png");
-    lifeSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/lifeicon.png");
-    collisionSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/collision.png");
-    gameOverSprite = std::make_unique<Gdiplus::Bitmap>(L"assets/gameover.png");
+    trolleySprite = loadScaledSprite(L"assets/trolley_moving.png", 110, 85);
+    cowSprite = loadScaledSprite(L"assets/cow_obstacle.png", 75);
+    lifeSprite = loadScaledSprite(L"assets/lifeicon.png", 36);
+    collisionSprite = loadScaledSprite(L"assets/collision.png", 95);
+    gameOverSprite = loadScaledSprite(L"assets/gameover.png", 100);
     if (trolleySprite->GetLastStatus() != Gdiplus::Ok) {
         MessageBoxW(nullptr, L"Failed to load trolley sprite.", L"Error", MB_OK | MB_ICONERROR);
     }
@@ -228,6 +330,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     ShowWindow(wnd,show);UpdateWindow(wnd);
     MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
     int exitCode = static_cast<int>(msg.wParam);
+    trolleySprite.reset(); cowSprite.reset(); lifeSprite.reset(); collisionSprite.reset(); gameOverSprite.reset();
     Gdiplus::GdiplusShutdown(gdiplusToken);
     return exitCode;
 }
