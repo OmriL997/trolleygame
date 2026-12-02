@@ -23,6 +23,7 @@ std::unique_ptr<Gdiplus::Bitmap> cowSprite;
 std::unique_ptr<Gdiplus::Bitmap> lifeSprite;
 std::unique_ptr<Gdiplus::Bitmap> collisionSprite;
 std::unique_ptr<Gdiplus::Bitmap> gameOverSprite;
+std::unique_ptr<Gdiplus::Bitmap> backgroundSprite;
 using Steady = std::chrono::steady_clock;
 Steady::time_point lastUpdate;
 HDC backDC = nullptr;
@@ -32,18 +33,12 @@ int backWidth = 0;
 int backHeight = 0;
 constexpr int WIDTH = 760;
 constexpr int HEIGHT = 450;
-constexpr int TRACK_Y[3] = {205,285,365};
+constexpr int TRACK_Y[3] = {189,269,349};
 constexpr COLORREF kBackgroundColor = RGB(228,228,224);
 constexpr COLORREF kHeaderColor = RGB(41,41,41);
 
 void fill(HDC dc, RECT r, COLORREF color) {
     HBRUSH b = CreateSolidBrush(color); FillRect(dc, &r, b); DeleteObject(b);
-}
-void line(HDC dc, int x1, int y1, int x2, int y2, int width, COLORREF color) {
-    HPEN pen = CreatePen(PS_SOLID, width, color);
-    HGDIOBJ old = SelectObject(dc, pen);
-    MoveToEx(dc,x1,y1,nullptr); LineTo(dc,x2,y2);
-    SelectObject(dc,old); DeleteObject(pen);
 }
 std::unique_ptr<Gdiplus::Bitmap> loadScaledSprite(
     const wchar_t* path,
@@ -117,15 +112,14 @@ void label(HDC dc, int x, int y, const std::wstring& str, int size, COLORREF col
 }
 void paintScene(HDC dc, int w, int h) {
     const auto snap=game.snapshot();
-    fill(dc, {0, 0, w, h}, kBackgroundColor);
-    fill(dc, {0, 0, w, 83}, kHeaderColor);
+    drawSprite(dc, backgroundSprite.get(), 0, 0, w, h);
     // Header text
-    label(dc,30,18,L"TROLLEY TROUBLES",30,RGB(245,245,240),false);
-    label(dc,30,85,L"SCORE " + std::to_wstring(snap.score),20,RGB(49,49,40),true);
+    label(dc,30,12,L"TROLLEY TROUBLES",30,RGB(245,245,240),false);
+    label(dc,30,75,L"SCORE " + std::to_wstring(snap.score),20,RGB(49,49,40),true);
     constexpr int kMaxLives = 3;
     int remainingLives = std::clamp(kMaxLives - snap.misses, 0, kMaxLives);
     constexpr int kLifeStartX = 170;
-    constexpr int kLifeY = 90;
+    constexpr int kLifeY = 80;
     constexpr int kLifeWidth = 36;
     int kLifeHeight = static_cast<int>(lifeSprite->GetHeight());
     constexpr int kLifeSpacing = 40;
@@ -137,10 +131,6 @@ void paintScene(HDC dc, int w, int h) {
     }
     for(int t=0;t<trolley::kTracks;++t) {
         const int y=TRACK_Y[t];
-        // Decorative ties + track: intentionally fixed shapes, inspired by LCD segments.
-        for(int x=28;x<=720;x+=24) line(dc,x,y-10,x,y+10,3,RGB(134,131,100));
-        line(dc,20,y-8,735,y-8,4,RGB(65,78,64));
-        line(dc,20,y+8,735,y+8,4,RGB(65,78,64));
         for (int pos = 0; pos < trolley::kObstaclePositions; ++pos) {
             if (snap.obstacles[t][pos]) {
                 drawSprite(dc,cowSprite.get(),624-90*pos,y-cowHeight+kCowYOffset,kCowWidth,cowHeight);
@@ -172,8 +162,7 @@ void paintScene(HDC dc, int w, int h) {
             }
         }
     }
-    label(dc,31,426,L"Tick: "+std::to_wstring(clock_.interval().count())+L" ms"+L" | Ticks per junction: "+std::to_wstring(trolley::kStartingTicks)
-    +L" | Junction: "+std::to_wstring(clock_.interval().count()*trolley::kStartingTicks/1000.0)+L" s",13,RGB(60,75,59));
+    // label(dc,31,426,L"Tick: "+std::to_wstring(clock_.interval().count())+L" ms"+L" | Ticks per junction: "+std::to_wstring(trolley::kStartingTicks)+L" | Junction: "+std::to_wstring(clock_.interval().count()*trolley::kStartingTicks/1000.0)+L" s",13,RGB(60,75,59));
 }
 bool ensureBackBuffer(HDC screenDC, int width, int height) {
     if (width <= 0 || height <= 0)
@@ -298,6 +287,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     if (Gdiplus::GdiplusStartup(&gdiplusToken, &startupInput, nullptr) != Gdiplus::Ok) {
         return 1;
     }
+    backgroundSprite = loadScaledSprite(L"assets/background.png", 760, 450);
     trolleySprite = loadScaledSprite(L"assets/trolley_moving.png", 110, 85);
     cowSprite = loadScaledSprite(L"assets/cow_obstacle.png", 75);
     lifeSprite = loadScaledSprite(L"assets/lifeicon.png", 36);
@@ -331,6 +321,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
     int exitCode = static_cast<int>(msg.wParam);
     trolleySprite.reset(); cowSprite.reset(); lifeSprite.reset(); collisionSprite.reset(); gameOverSprite.reset();
+    backgroundSprite.reset();
     Gdiplus::GdiplusShutdown(gdiplusToken);
     return exitCode;
 }
