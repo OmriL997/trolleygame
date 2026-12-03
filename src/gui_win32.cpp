@@ -37,13 +37,22 @@ constexpr int HEIGHT = 450;
 constexpr int TRACK_Y[3] = {189,269,349};
 constexpr COLORREF kBackgroundColor = RGB(228,228,224);
 constexpr COLORREF kHeaderColor = RGB(41,41,41);
-
 bool soundEnabled = true;
-void playEffect(const wchar_t* path) {
+void playEffect(const wchar_t* path, bool lowPriority = false) {
     if (!soundEnabled)
         return;
-    PlaySoundW(path,nullptr,SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+    DWORD flags = SND_FILENAME | SND_ASYNC | SND_NODEFAULT;
+    if (lowPriority) {
+        flags |= SND_NOSTOP;
+    }
+    if (!PlaySoundW(path, nullptr, flags)) {
+        OutputDebugStringW(L"Audio playback failed.\n");
+    }
 }
+void stopEffect() {
+    PlaySoundW(nullptr, nullptr, 0);
+}
+
 
 void fill(HDC dc, RECT r, COLORREF color) {
     HBRUSH b = CreateSolidBrush(color); FillRect(dc, &r, b); DeleteObject(b);
@@ -215,41 +224,56 @@ LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam
         lastUpdate=now;
         // Clamp long inactive periods so a debugger break or system sleep does not instantly end the game.
         elapsed=std::min(elapsed,std::chrono::milliseconds(250));
-        if (display.state() == trolley::DisplayState::Collision ||
-            display.state() == trolley::DisplayState::GameOverBlink) {
-            auto previousDisplayState = display.state();
+        if (display.state() == trolley::DisplayState::Collision || display.state() == trolley::DisplayState::GameOverBlink) {
+            const auto previousState = display.state();
+            const bool wasVisible = display.game_over_visible();
             display.advance(elapsed);
-            if (previousDisplayState == trolley::DisplayState::Collision &&
-                display.state() == trolley::DisplayState::Playing) {
+            if (previousState == trolley::DisplayState::Collision && display.state() == trolley::DisplayState::Playing) {
                 clock_.reset();
+                if (game.snapshot().phase == trolley::Phase::GameOver) {
+                    display.start_game_over();
+                    playEffect(L"assets/audio/gameover.wav");
+                }
             }
-            if (previousDisplayState == trolley::DisplayState::Collision &&
-                display.state() == trolley::DisplayState::Playing &&
-                game.snapshot().phase == trolley::Phase::GameOver) {
-                display.start_game_over();
+            if (previousState == trolley::DisplayState::GameOverBlink && display.state() == trolley::DisplayState::GameOverBlink) {
+                const bool isVisible = display.game_over_visible();
+                if (wasVisible && !isVisible) {
+                    stopEffect();
+                }
+                else if (!wasVisible && isVisible) {
+                    playEffect(L"assets/audio/gameover.wav");
+                }
             }
             InvalidateRect(window, nullptr, FALSE);
             return 0;
         }
-        int previousJunctions = game.snapshot().completed_junctions;
-        int previousMisses = game.snapshot().misses;
-        clock_.advance(elapsed,game);
-        InvalidateRect(window,nullptr,FALSE);
-        int currentJunctions = game.snapshot().completed_junctions;
-        int currentMisses = game.snapshot().misses;
-        if (currentMisses > previousMisses) {
+        const auto before = game.snapshot();
+        const int ticksAdvanced = clock_.advance(elapsed, game);
+        const auto after = game.snapshot();
+        InvalidateRect(window, nullptr, FALSE);
+        // Priority: collision > point > tick.
+        if (after.misses > before.misses) {
+            playEffect(L"assets/audio/collision.wav");
             display.start_collision();
         }
-        if (currentJunctions > previousJunctions) {
-            int newIntervalMs = trolley::calculate_tick_ms(game.snapshot().score,game.snapshot().score_per_junction);
-            clock_.set_interval(std::chrono::milliseconds(newIntervalMs));
+        else if (after.score > before.score) {
+            playEffect(L"assets/audio/point.wav");
+        }
+        else if (ticksAdvanced > 0) {
+            playEffect(L"assets/audio/tick.wav", true);
+        }
+        if (after.completed_junctions > before.completed_junctions) {
+            const int newIntervalMs = trolley::calculate_tick_ms(after.score,after.score_per_junction);
+            clock_.set_interval(std::chrono::milliseconds(newIntervalMs)
+            );
         }
         return 0;
     }
     case WM_KEYDOWN:
         if(wparam=='A'||wparam==VK_UP||wparam==VK_LEFT)game.move_left();
         else if(wparam=='D'||wparam==VK_DOWN||wparam==VK_RIGHT)game.move_right();
-        else if(wparam=='R') { game.reset(); clock_.reset(); lastUpdate=Steady::now(); clock_.set_interval(std::chrono::milliseconds(1000)); display.reset(); }
+        else if (wparam == 'M') { soundEnabled = !soundEnabled; if (!soundEnabled) {stopEffect();}}
+        else if(wparam=='R') { game.reset(); clock_.reset(); lastUpdate=Steady::now(); clock_.set_interval(std::chrono::milliseconds(1000)); display.reset(); stopEffect();}
         else if(wparam==VK_ESCAPE) DestroyWindow(window);
         InvalidateRect(window,nullptr,FALSE);
         return 0;
@@ -271,6 +295,7 @@ LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam
     }
     case WM_DESTROY:
         KillTimer(window, 1);
+        stopEffect();
         if (backDC) {
             if (originalBitmap)
                 SelectObject(backDC, originalBitmap);
