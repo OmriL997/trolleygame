@@ -9,6 +9,7 @@
 #include <chrono>
 #include <string>
 #include <memory>
+#include <mmsystem.h>
 #include "game.hpp"
 #include "clock.hpp"
 #include "speed.hpp"
@@ -36,6 +37,13 @@ constexpr int HEIGHT = 450;
 constexpr int TRACK_Y[3] = {189,269,349};
 constexpr COLORREF kBackgroundColor = RGB(228,228,224);
 constexpr COLORREF kHeaderColor = RGB(41,41,41);
+
+bool soundEnabled = true;
+void playEffect(const wchar_t* path) {
+    if (!soundEnabled)
+        return;
+    PlaySoundW(path,nullptr,SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+}
 
 void fill(HDC dc, RECT r, COLORREF color) {
     HBRUSH b = CreateSolidBrush(color); FillRect(dc, &r, b); DeleteObject(b);
