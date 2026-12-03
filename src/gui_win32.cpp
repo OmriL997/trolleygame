@@ -27,6 +27,9 @@ std::unique_ptr<Gdiplus::Bitmap> gameOverSprite;
 std::unique_ptr<Gdiplus::Bitmap> backgroundSprite;
 using Steady = std::chrono::steady_clock;
 Steady::time_point lastUpdate;
+constexpr auto kIntroDuration = std::chrono::milliseconds(7000);
+bool introActive = true;
+Steady::time_point introStarted;
 HDC backDC = nullptr;
 HBITMAP backBitmap = nullptr;
 HGDIOBJ originalBitmap = nullptr;
@@ -51,6 +54,14 @@ void playEffect(const wchar_t* path, bool lowPriority = false) {
 }
 void stopEffect() {
     PlaySoundW(nullptr, nullptr, 0);
+}
+void finishIntro() {
+    if (!introActive)
+        return;
+    introActive = false;
+    stopEffect();
+    clock_.reset();
+    lastUpdate = Steady::now();
 }
 
 
@@ -215,13 +226,23 @@ bool ensureBackBuffer(HDC screenDC, int width, int height) {
 LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam) {
     switch(message) {
     case WM_CREATE:
-        lastUpdate=Steady::now();
-        SetTimer(window,1,100,nullptr);
+        lastUpdate = Steady::now();
+        introStarted = lastUpdate;
+        introActive = true;
+        SetTimer(window, 1, 100, nullptr);
+        playEffect(L"assets/audio/trolley_intro.wav");
         return 0;
     case WM_TIMER: {
         auto now=Steady::now();
         auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(now-lastUpdate);
         lastUpdate=now;
+        if (introActive) {
+            if (now - introStarted >= kIntroDuration) {
+                finishIntro();
+            }
+            InvalidateRect(window, nullptr, FALSE);
+            return 0;
+        }
         // Clamp long inactive periods so a debugger break or system sleep does not instantly end the game.
         elapsed=std::min(elapsed,std::chrono::milliseconds(250));
         if (display.state() == trolley::DisplayState::Collision || display.state() == trolley::DisplayState::GameOverBlink) {
@@ -270,6 +291,22 @@ LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM wparam,LPARAM lparam
         return 0;
     }
     case WM_KEYDOWN:
+        if (introActive) {
+            if (wparam == VK_ESCAPE) {
+                DestroyWindow(window);
+            }
+            else if (wparam == VK_SPACE || wparam == VK_RETURN || wparam == 'R') {
+                finishIntro();
+                InvalidateRect(window, nullptr, FALSE);
+            }
+            else if (wparam == 'M') {
+                soundEnabled = !soundEnabled;
+                if (!soundEnabled) {
+                    stopEffect();
+                }
+            }
+            return 0;
+        }
         if(wparam=='A'||wparam==VK_UP||wparam==VK_LEFT)game.move_left();
         else if(wparam=='D'||wparam==VK_DOWN||wparam==VK_RIGHT)game.move_right();
         else if (wparam == 'M') { soundEnabled = !soundEnabled; if (!soundEnabled) {stopEffect();}}
