@@ -40,6 +40,8 @@ constexpr int HEIGHT = 450;
 constexpr int TRACK_Y[3] = {189,269,349};
 constexpr COLORREF kBackgroundColor = RGB(228,228,224);
 constexpr COLORREF kHeaderColor = RGB(41,41,41);
+constexpr wchar_t kGameFontPath[] = L"assets/fonts/LuckiestGuy-Regular.ttf";
+bool gameFontLoaded = false;
 bool soundEnabled = true;
 void playEffect(const wchar_t* path, bool lowPriority = false) {
     if (!soundEnabled)
@@ -133,7 +135,7 @@ void drawSprite(HDC dc,Gdiplus::Bitmap* sprite,int x, int y,int width, int heigh
     }
 }
 void label(HDC dc, int x, int y, const std::wstring& str, int size, COLORREF color, bool bold=false) {
-    HFONT f = CreateFontW(-size,0,0,0,bold ? FW_BOLD : FW_NORMAL,FALSE, FALSE, FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"WickedMouse");
+    HFONT f = CreateFontW(-size,0,0,0,bold ? FW_BOLD : FW_NORMAL,FALSE, FALSE, FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Luckiest Guy");
     HGDIOBJ old=SelectObject(dc,f); SetBkMode(dc,TRANSPARENT); SetTextColor(dc,color);
     TextOutW(dc,x,y,str.c_str(),static_cast<int>(str.size()));
     SelectObject(dc,old); DeleteObject(f);
@@ -147,7 +149,7 @@ void paintScene(HDC dc, int w, int h) {
     constexpr int kMaxLives = 3;
     int remainingLives = std::clamp(kMaxLives - snap.misses, 0, kMaxLives);
     constexpr int kLifeStartX = 170;
-    constexpr int kLifeY = 80;
+    constexpr int kLifeY = 77;
     constexpr int kLifeWidth = 36;
     int kLifeHeight = static_cast<int>(lifeSprite->GetHeight());
     constexpr int kLifeSpacing = 40;
@@ -357,26 +359,38 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     if (Gdiplus::GdiplusStartup(&gdiplusToken, &startupInput, nullptr) != Gdiplus::Ok) {
         return 1;
     }
+    if (AddFontResourceExW(kGameFontPath,FR_PRIVATE,nullptr) > 0) {
+        gameFontLoaded = true;
+    } else {
+        MessageBoxW(nullptr,L"Failed to load the game font.",L"Trolley Troubles",MB_OK | MB_ICONWARNING);
+    }
     backgroundSprite = loadScaledSprite(L"assets/background.png", 760, 450);
     trolleySprite = loadScaledSprite(L"assets/trolley_moving.png", 110, 85);
     cowSprite = loadScaledSprite(L"assets/cow_obstacle.png", 75);
     lifeSprite = loadScaledSprite(L"assets/lifeicon.png", 36);
     collisionSprite = loadScaledSprite(L"assets/collision.png", 95);
-    gameOverSprite = loadScaledSprite(L"assets/gameover.png", 100);
-    if (trolleySprite->GetLastStatus() != Gdiplus::Ok) {
-        MessageBoxW(nullptr, L"Failed to load trolley sprite.", L"Error", MB_OK | MB_ICONERROR);
-    }
-    if (cowSprite->GetLastStatus() != Gdiplus::Ok) {
-        MessageBoxW(nullptr, L"Failed to load cow sprite.", L"Error", MB_OK | MB_ICONERROR);
-    }
-    if (lifeSprite->GetLastStatus() != Gdiplus::Ok) {
-        MessageBoxW(nullptr, L"Failed to load life icon sprite.", L"Error", MB_OK | MB_ICONERROR);
-    }
-    if (collisionSprite->GetLastStatus() != Gdiplus::Ok) {
-    MessageBoxW(nullptr, L"Failed to load collision sprite.",L"Error", MB_OK | MB_ICONERROR);
-    }
-    if (gameOverSprite->GetLastStatus() != Gdiplus::Ok) {
-        MessageBoxW(nullptr, L"Failed to load Game Over sprite.",L"Error", MB_OK | MB_ICONERROR);
+    gameOverSprite = loadScaledSprite(L"assets/gameover.png", 100);    
+    if (!backgroundSprite || !trolleySprite || !cowSprite || !lifeSprite || !collisionSprite || !gameOverSprite) {
+        MessageBoxW(
+            nullptr,
+            L"Failed to load game assets.\n"
+            L"Please check that the assets folder exists "
+            L"beside the executable.",
+            L"Trolley Troubles - Error",
+            MB_OK | MB_ICONERROR
+        );
+        backgroundSprite.reset();
+        trolleySprite.reset();
+        cowSprite.reset();
+        lifeSprite.reset();
+        collisionSprite.reset();
+        gameOverSprite.reset();
+        if (gameFontLoaded) {
+            RemoveFontResourceExW(kGameFontPath,FR_PRIVATE,nullptr);
+            gameFontLoaded = false;
+        }
+        Gdiplus::GdiplusShutdown(gdiplusToken);
+        return 1;
     }
     WNDCLASSW wc{};wc.lpfnWndProc=WindowProc;wc.hInstance=instance;
     wc.lpszClassName=L"TrolleyTroublesWindow";
