@@ -43,4 +43,5 @@ PROJECT
 https://github.com/OmriL997/trolleygame
 
 Based on and inspired by "Trolley Troubles" (1927), featuring Oswald the Lucky Rabbit. This is an independent, unofficial fan project.
-Commercial use is prohibited.
+
+Use and redistribution are subject to the applicable licenses. See README.md and ASSET_LICENSES.md for details.
