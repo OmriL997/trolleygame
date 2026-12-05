@@ -12,6 +12,8 @@ Built in **C++17** with a custom game loop, Win32/GDI+ graphics, retro sound eff
 
 ---
 
+![Trolley Troubles gameplay](docs/gameplay_screenshot.png)
+
 ## About the Game
 
 Guide a trolley between three railway tracks while avoiding cows approaching from the right.
