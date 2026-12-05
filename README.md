@@ -1,4 +1,4 @@
-# Trolley Troubles 🚋
+# Trolley Troubles
 
 **A retro railway survival game inspired by the 1927 animated short *Trolley Troubles* and classic Game & Watch-style LCD handhelds.**
 
