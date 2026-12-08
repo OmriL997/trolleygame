@@ -119,20 +119,30 @@ void testNonPositiveElapsed() {
     assert(after.misses == before.misses);
     assert(clock.progress() == 0.0);
 }
+
 void testSpeedCalculation() {
     assert(calculate_tick_ms(0, kSuccessScore) == 1000);
     assert(calculate_tick_ms(9, kSuccessScore) == 1000);
     assert(calculate_tick_ms(10, kSuccessScore) == 900);
-    assert(calculate_tick_ms(19, kSuccessScore) == 900);
     assert(calculate_tick_ms(20, kSuccessScore) == 800);
-    assert(calculate_tick_ms(70, kSuccessScore) == 300);
-    assert(calculate_tick_ms(80, kSuccessScore) == 200);
-    assert(calculate_tick_ms(90, kSuccessScore) == 100);
-    assert(calculate_tick_ms(100, kSuccessScore) == 100);
-    // The minimum interval must never be exceeded.
-    assert(calculate_tick_ms(1000, kSuccessScore) ==
-           kMinimumTickMs);
+    assert(calculate_tick_ms(30, kSuccessScore) == 700);
+    assert(calculate_tick_ms(40, kSuccessScore) == 600);
+    assert(calculate_tick_ms(49, kSuccessScore) == 600);
+    assert(calculate_tick_ms(50, kSuccessScore) == 500);
+    assert(calculate_tick_ms(59, kSuccessScore) == 500);
+    assert(calculate_tick_ms(60, kSuccessScore) == 450);
+    assert(calculate_tick_ms(70, kSuccessScore) == 400);
+    assert(calculate_tick_ms(80, kSuccessScore) == 350);
+    assert(calculate_tick_ms(90, kSuccessScore) == 300);
+    assert(calculate_tick_ms(100, kSuccessScore) == 250);
+    assert(calculate_tick_ms(110, kSuccessScore) == 200);
+    assert(calculate_tick_ms(120, kSuccessScore) == 150);
+    assert(calculate_tick_ms(129, kSuccessScore) == 150);
+    assert(calculate_tick_ms(130, kSuccessScore) == 100);
+    assert(calculate_tick_ms(140, kSuccessScore) == 100);
+    assert(calculate_tick_ms(1000, kSuccessScore) == kMinimumTickMs);
 }
+
 } // namespace
 int main() {
     testClockAccumulation();
