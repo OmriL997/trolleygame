@@ -167,17 +167,19 @@ void testCollisionAndGameOver() {
     verifySnapshot(reset);
 }
 
+
 void testDifficultyFunctions() {
     assert(calculate_spawn_interval(0) == 5);
-    assert(calculate_spawn_interval(14) == 5);
-    assert(calculate_spawn_interval(15) == 4);
-    assert(calculate_spawn_interval(34) == 4);
-    assert(calculate_spawn_interval(35) == 3);
-    assert(calculate_spawn_interval(54) == 3);
-    assert(calculate_spawn_interval(55) == 2);
-    assert(calculate_spawn_interval(100) == 2);
+    assert(calculate_spawn_interval(19) == 5);
+    assert(calculate_spawn_interval(20) == 4);
+    assert(calculate_spawn_interval(59) == 4);
+    assert(calculate_spawn_interval(60) == 3);
+    assert(calculate_spawn_interval(149) == 3);
+    assert(calculate_spawn_interval(150) == 2);
+    assert(calculate_spawn_interval(200) == 2);
     assert(kMaxActiveObstacles == (kObstaclePositions + 1) / 2);
 }
+
 
 void testMultipleObstaclesAndScoring() {
     Game game;
@@ -189,20 +191,18 @@ void testMultipleObstaclesAndScoring() {
         const auto before = game.snapshot();
         verifySnapshot(before);
         const int active = countObstacles(before);
-        if (before.score >= 15 && active >= 2) {
+        if (before.score >= 20 && active >= 2) {
             sawTwoObstacles = true;
         }
-        if (before.score >= 55 && active >= 3) {
+        if (before.score >= 150 && active >= 3) {
             sawThreeObstacles = true;
         }
-        if (before.score >= 70 && sawThreeObstacles) {
+        if (before.score >= 160 && sawThreeObstacles) {
             break;
         }
-        const int approachingTrack =
-            obstacleTrackAt(before, kObstaclePositions - 1);
+        const int approachingTrack = obstacleTrackAt(before, kObstaclePositions - 1);
         if (approachingTrack != -1) {
-            const int safeTrack =
-                (approachingTrack + 1) % kTracks;
+            const int safeTrack = (approachingTrack + 1) % kTracks;
             moveToTrack(game, safeTrack);
         }
         game.tick();
@@ -215,7 +215,7 @@ void testMultipleObstaclesAndScoring() {
         assert(after.score <= before.score + kSuccessScore);
     }
     const auto finalSnap = game.snapshot();
-    assert(finalSnap.score >= 70);
+    assert(finalSnap.score >= 160);
     assert(finalSnap.misses == 0);
     assert(sawTwoObstacles);
     assert(sawThreeObstacles);
